@@ -48,7 +48,7 @@ enum VeloSpeech {
     }
 
     /// Trascrive un file audio (un messaggio vocale), tutto sul telefono.
-    static func transcribe(file: URL, done: @escaping (Result<String, Failure>) -> Void) {
+    static func transcribe(file: URL, done: @escaping (Swift.Result<String, Failure>) -> Void) {
         authorize { ok in
             guard ok else { return done(.failure(.notAllowed)) }
             guard let recognizer = onDeviceRecognizer() else { return done(.failure(.notOnDevice)) }
