@@ -160,6 +160,74 @@ struct ChatView: View {
         messages.append(ChatViewMessage(newMLMessage))
     }
 
+
+    //VELO: finestre di sondaggi, dettatura, trascrizione, traduzione e Presa visione, fuori dal corpo
+    //(con tutto dentro il compilatore non riusciva piu' a controllare i tipi in tempo)
+    private func veloChatSheets(_ content: AnyView) -> some View {
+        content
+            .sheet(isPresented: $veloPollComposer) {
+                VeloPollComposer { text in
+                    guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
+                    messages.append(ChatViewMessage(newMLMessage))
+                }
+            }
+            .sheet(item: $veloPollVote) { item in
+                VeloPollVoteSheet(item: item, account: account)
+            }
+            .sheet(isPresented: $veloDictation) {
+                VeloDictationSheet { text in
+                    guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
+                    messages.append(ChatViewMessage(newMLMessage))
+                }
+            }
+            .sheet(item: $veloTranscript) { item in
+                VeloTranscriptSheet(item: item)
+            }
+            .sheet(item: $veloTranslate) { item in
+                VeloTranslateSheet(item: item)
+            }
+            .alert("Presa visione", isPresented: $veloAckCompose) {
+                TextField("Il messaggio da far confermare", text: $veloAckText)
+                Button("Annulla", role: .cancel) {}
+                Button("Invia") {
+                    let t = veloAckText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty { veloSendText(t.hasPrefix("📋") ? t : "📋 " + t) }
+                }
+            } message: {
+                Text("Chi lo riceve conferma di averlo letto, e tu vedi chi e quando.")
+            }
+            .alert("Presa visione", isPresented: Binding(get: { veloAckTarget != nil }, set: { if !$0 { veloAckTarget = nil } })) {
+                Button("Annulla", role: .cancel) { veloAckTarget = nil }
+                Button("Ho letto") {
+                    if let request = veloAckTarget { veloConfirmAck(request) }
+                    veloAckTarget = nil
+                }
+            } message: {
+                Text("Confermi di aver letto questo messaggio? Chi l'ha mandato lo vedrà, con data e ora.")
+            }
+    }
+
+    @ViewBuilder private var veloSendMenuItems: some View {
+        Button {
+            veloDictation = true
+        } label: {
+            Label("Dettatura", systemImage: "mic")
+        }
+        if veloCanSendEncrypted {
+            Button {
+                veloPollComposer = true
+            } label: {
+                Label("Sondaggio", systemImage: "chart.bar")
+            }
+            Button {
+                veloAckText = ""
+                veloAckCompose = true
+            } label: {
+                Label("Presa visione", systemImage: "checkmark.seal")
+            }
+        }
+    }
+
     private func veloConfirmAck(_ request: MLMessage) {
         let jid = contact.obj.contactJid
         let to: String
@@ -261,11 +329,12 @@ struct ChatView: View {
                 availableActions.append(.vote)
             }
             //VELO: trascrizione del messaggio vocale, tutta sul telefono (come VeloTranscriber della Android)
-            if mlMessage.messageType == kMessageTypeFiletransfer, let info = mlMessage.fileInfo, info.isAudio, info.downloadState == .complete, info.fileURL != nil {
+            let veloInfo: MLFiletransferInfo? = mlMessage.fileInfo
+            if mlMessage.messageType == kMessageTypeFiletransfer, let info = veloInfo, info.isAudio, info.downloadState == .complete, info.fileURL != nil {
                 availableActions.append(.transcribe)
             }
             //VELO: "Presa visione" (come VeloAck della Android): chi riceve un messaggio che comincia con 📋 conferma di averlo letto
-            if mlMessage.inbound && mlMessage.messageType == kMessageTypeText && mlMessage.messageText.hasPrefix("📋 ") && veloCanSendEncrypted {
+            if mlMessage.inbound && mlMessage.messageType == kMessageTypeText && mlMessage.messageText.hasPrefix("📋 ") && (contact.isMuc ? (contact.mucType == kMucTypeGroup && account.omemo.veloPQMucUsesPQ(contact.contactJid)) : account.omemo.veloPQHasDevices(for: contact.contactJid)) {
                 availableActions.append(.ack)
             }
             if message.hasText {
@@ -717,7 +786,7 @@ struct ChatView: View {
                 case .translate:
                     veloTranslate = VeloTranslateItem(text: message.text)
                 case .transcribe:
-                    if let url = mlMessage.fileInfo?.fileURL {
+                    if let url = (mlMessage.fileInfo as MLFiletransferInfo?)?.fileURL {
                         veloTranscript = VeloTranscriptItem(file: url)
                     }
                 case .vote:
@@ -881,46 +950,7 @@ struct ChatView: View {
         .fullScreenCover(item: $veloViewOnce) { item in
             VeloViewOnceViewer(item: item)
         }
-        .sheet(isPresented: $veloPollComposer) {
-            VeloPollComposer { text in
-                guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
-                messages.append(ChatViewMessage(newMLMessage))
-            }
-        }
-        .sheet(item: $veloPollVote) { item in
-            VeloPollVoteSheet(item: item, account: account)
-        }
-        .sheet(isPresented: $veloDictation) {
-            VeloDictationSheet { text in
-                guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
-                messages.append(ChatViewMessage(newMLMessage))
-            }
-        }
-        .sheet(item: $veloTranscript) { item in
-            VeloTranscriptSheet(item: item)
-        }
-        .sheet(item: $veloTranslate) { item in
-            VeloTranslateSheet(item: item)
-        }
-        .alert("Presa visione", isPresented: $veloAckCompose) {
-            TextField("Il messaggio da far confermare", text: $veloAckText)
-            Button("Annulla", role: .cancel) {}
-            Button("Invia") {
-                let t = veloAckText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.isEmpty { veloSendText(t.hasPrefix("📋") ? t : "📋 " + t) }
-            }
-        } message: {
-            Text("Chi lo riceve conferma di averlo letto, e tu vedi chi e quando.")
-        }
-        .alert("Presa visione", isPresented: Binding(get: { veloAckTarget != nil }, set: { if !$0 { veloAckTarget = nil } })) {
-            Button("Annulla", role: .cancel) { veloAckTarget = nil }
-            Button("Ho letto") {
-                if let request = veloAckTarget { veloConfirmAck(request) }
-                veloAckTarget = nil
-            }
-        } message: {
-            Text("Confermi di aver letto questo messaggio? Chi l'ha mandato lo vedrà, con data e ora.")
-        }
+        .veloApply { veloChatSheets($0) }
         .sheet(item: $selectedContactForContactDetails) { selectedContact in
             AnyView(AddTopLevelNavigation(withDelegate:nil, to:ContactDetails(delegate:nil, contact:selectedContact)))
         }
@@ -1074,24 +1104,7 @@ struct ChatView: View {
                         }
                         //VELO: sondaggio come la Velo Android (si vota con le reazioni, che viaggiano solo nella busta PQ)
                         Section("Invia") {
-                            Button {
-                                veloDictation = true
-                            } label: {
-                                Label("Dettatura", systemImage: "mic")
-                            }
-                            if account.omemo.veloPQHasDevices(for: contact.obj.contactJid) {
-                                Button {
-                                    veloPollComposer = true
-                                } label: {
-                                    Label("Sondaggio", systemImage: "chart.bar")
-                                }
-                                Button {
-                                    veloAckText = ""
-                                    veloAckCompose = true
-                                } label: {
-                                    Label("Presa visione", systemImage: "checkmark.seal")
-                                }
-                            }
+                            veloSendMenuItems
                         }
                         //prossime foto e video a visualizzazione singola (come la Velo Android), solo verso chi ha Velo PQ
                         if account.omemo.veloPQHasDevices(for: contact.obj.contactJid) {
@@ -1130,24 +1143,7 @@ struct ChatView: View {
                 //VELO: sondaggio nei gruppi privati con membri Velo PQ (nelle chat singole sta nel menu dell'orologio)
                 if contact.isMuc && contact.mucType == kMucTypeGroup {
                     Menu {
-                        Button {
-                            veloDictation = true
-                        } label: {
-                            Label("Dettatura", systemImage: "mic")
-                        }
-                        if account.omemo.veloPQMucUsesPQ(contact.obj.contactJid) {
-                            Button {
-                                veloPollComposer = true
-                            } label: {
-                                Label("Sondaggio", systemImage: "chart.bar")
-                            }
-                            Button {
-                                veloAckText = ""
-                                veloAckCompose = true
-                            } label: {
-                                Label("Presa visione", systemImage: "checkmark.seal")
-                            }
-                        }
+                        veloSendMenuItems
                     } label: {
                         Image(systemName: "plus.circle").foregroundColor(veloPalette.onBar.color)
                     }
@@ -1688,5 +1684,12 @@ struct VeloViewOnceViewer: View {
             player = nil
             try? FileManager.default.removeItem(at: item.url)
         }
+    }
+}
+
+//VELO: applica una funzione a una vista dentro una catena di modificatori
+extension View {
+    func veloApply<V: View>(_ transform: (AnyView) -> V) -> V {
+        transform(AnyView(self))
     }
 }
