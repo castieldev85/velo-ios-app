@@ -757,14 +757,14 @@ static BOOL _dnssecWarningDisplayed;
 
 -(void) veloShowProfileOf:(xmpp*) account
 {
-    MLContact* me = [MLContact createContactFromJid:account.connectionProperties.identity.jid andAccountID:account.accountID];
+    //VELO: la pagina Profilo come VeloProfileActivity della Android (copertina, foto, nome, @utente, invito QR...)
     appendToViewQueue((^(PMKResolver resolve) {
-        UIViewController* details = [[SwiftuiInterface new] makeContactDetails:me];
-        details.ml_disposeCallback = ^{
+        UIViewController* profile = [VeloProfileUI makeWithAccount:account];
+        profile.ml_disposeCallback = ^{
             [self sheetDismissed];
         };
         [self dismissCompleteViewChainWithAnimation:NO andCompletion:^{
-            [self presentViewController:details animated:YES completion:^{resolve(nil);}];
+            [self presentViewController:profile animated:YES completion:^{resolve(nil);}];
         }];
     }));
 }

@@ -860,6 +860,8 @@ struct VeloContactDetails: View {
             // testa: foto, nome, stato, pulsanti tondi
             Section {
                 VStack(spacing: 12) {
+                    //VELO: la copertina sopra la foto (come VeloCover della Android), se il contatto ce l'ha
+                    VeloCoverBanner(account: account, jid: jid)
                     Image(uiImage: contact.avatar)
                         .resizable()
                         .scaledToFill()

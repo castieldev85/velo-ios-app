@@ -15,6 +15,7 @@
 		20ED55852BADDA5C0005783E /* GeneralSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20ED55842BADDA5C0005783E /* GeneralSettings.swift */; };
 		9A95DE72A0E0A02AC93E46DC /* VeloLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D9A3AA537B155B96C42CC4 /* VeloLock.swift */; };
 		5E1A7C3B2D4F6A8B9C0D1E2F /* VeloStories.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F2B8D4C3E5A7B9C0D1E2F3A /* VeloStories.swift */; };
+		8B3D3AD6E0FEE59BD0921378 /* VeloProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0921378C343EA4FFB70D901 /* VeloProfile.swift */; };
 		663C4D34C8CA1CA2A7C04DF0 /* VeloIntro.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C04DF002F59BBFBACBA81F /* VeloIntro.swift */; };
 		1E32EC7435FB4E05FE3D116A /* VeloPoll.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE3D116ACB12343CC128CB81 /* VeloPoll.swift */; };
 		9C5E1F7A6B8D0C2E3F405162 /* VeloHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6F2081B7C9E1D3F4506273 /* VeloHome.swift */; };
@@ -398,6 +399,7 @@
 		96D9A3AA537B155B96C42CC4 /* VeloLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloLock.swift; sourceTree = "<group>"; };
 		AD6F2081B7C9E1D3F4506273 /* VeloHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloHome.swift; sourceTree = "<group>"; };
 		6F2B8D4C3E5A7B9C0D1E2F3A /* VeloStories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloStories.swift; sourceTree = "<group>"; };
+		D0921378C343EA4FFB70D901 /* VeloProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloProfile.swift; sourceTree = "<group>"; };
 		A7C04DF002F59BBFBACBA81F /* VeloIntro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloIntro.swift; sourceTree = "<group>"; };
 		FE3D116ACB12343CC128CB81 /* VeloPoll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloPoll.swift; sourceTree = "<group>"; };
 		8B4D0F6E5A7C9B1D2E3F4051 /* VeloTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeloTheme.swift; sourceTree = "<group>"; };
@@ -1183,6 +1185,7 @@
 				20ED55842BADDA5C0005783E /* GeneralSettings.swift */,
 				96D9A3AA537B155B96C42CC4 /* VeloLock.swift */,
 				6F2B8D4C3E5A7B9C0D1E2F3A /* VeloStories.swift */,
+				D0921378C343EA4FFB70D901 /* VeloProfile.swift */,
 				A7C04DF002F59BBFBACBA81F /* VeloIntro.swift */,
 				FE3D116ACB12343CC128CB81 /* VeloPoll.swift */,
 				AD6F2081B7C9E1D3F4506273 /* VeloHome.swift */,
@@ -2396,6 +2399,7 @@
 				20ED55852BADDA5C0005783E /* GeneralSettings.swift in Sources */,
 				9A95DE72A0E0A02AC93E46DC /* VeloLock.swift in Sources */,
 				5E1A7C3B2D4F6A8B9C0D1E2F /* VeloStories.swift in Sources */,
+				8B3D3AD6E0FEE59BD0921378 /* VeloProfile.swift in Sources */,
 				663C4D34C8CA1CA2A7C04DF0 /* VeloIntro.swift in Sources */,
 				1E32EC7435FB4E05FE3D116A /* VeloPoll.swift in Sources */,
 				9C5E1F7A6B8D0C2E3F405162 /* VeloHome.swift in Sources */,

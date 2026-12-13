@@ -6418,6 +6418,120 @@ static NSRegularExpression* fastTokenRemovalRegex;
         } andHandler:$newHandler(MLPubSubProcessor, rosterNamePublished)];
 }
 
+-(void) veloFetchCoverOf:(NSString*) jid completion:(void (^)(NSData* _Nullable jpeg, BOOL gone)) completion
+{
+    XMPPIQ* iq = [[XMPPIQ alloc] initWithType:kiqGetType to:jid];
+    [iq addChildNode:[[MLXMLNode alloc] initWithElement:@"pubsub" andNamespace:@"http://jabber.org/protocol/pubsub" withAttributes:@{} andChildren:@[
+        [[MLXMLNode alloc] initWithElement:@"items" withAttributes:@{@"node": @"urn:velo:cover:0", @"max_items": @"1"} andChildren:@[] andData:nil]
+    ] andData:nil]];
+    [self sendIq:iq withResponseHandler:^(XMPPIQ* response) {
+        NSString* b64 = [response findFirst:@"{http://jabber.org/protocol/pubsub}pubsub/items/item/{urn:velo:cover:0}cover#"];
+        NSData* jpeg = b64 == nil ? nil : [[NSData alloc] initWithBase64EncodedString:b64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+        //come la Android: oltre 400 KiB non e' una copertina di Velo
+        if(jpeg != nil && jpeg.length > 4 * 100 * 1024)
+            jpeg = nil;
+        completion(jpeg, jpeg == nil);
+    } andErrorHandler:^(XMPPIQ* error) {
+        //sparita o non piu' visibile: si butta anche la copia; per gli altri errori (timeout...) la copia resta
+        BOOL gone = [error check:@"error/{urn:ietf:params:xml:ns:xmpp-stanzas}item-not-found"] || [error check:@"error/{urn:ietf:params:xml:ns:xmpp-stanzas}forbidden"] || [error check:@"error/{urn:ietf:params:xml:ns:xmpp-stanzas}not-authorized"];
+        completion(nil, gone);
+    }];
+}
+
+-(void) veloPublishCover:(NSData*) jpeg
+{
+    NSString* itemId = [HelperTools hexadecimalString:[HelperTools sha1:jpeg]];
+    MLXMLNode* cover = [[MLXMLNode alloc] initWithElement:@"cover" andNamespace:@"urn:velo:cover:0" withAttributes:@{@"type": @"image/jpeg"} andChildren:@[] andData:[HelperTools encodeBase64WithData:jpeg]];
+    [self.pubsub publishItem:[[MLXMLNode alloc] initWithElement:@"item" withAttributes:@{@"id": itemId} andChildren:@[cover] andData:nil] onNode:@"urn:velo:cover:0" withConfigOptions:@{
+        @"pubsub#access_model": @"presence",
+        @"pubsub#max_items": @"1",
+    }];
+}
+
+-(void) veloRemoveCover
+{
+    [self.pubsub deleteNode:@"urn:velo:cover:0"];
+}
+
+-(void) veloCreateFriendInvite:(void (^)(NSString* _Nullable token, NSString* _Nullable error)) completion
+{
+    NSString* server = self.connectionProperties.identity.domain;
+    //il token dentro "xmpp:server?register;preauth=TOKEN" (o un invito di rubrica)
+    NSString* (^tokenOf)(XMPPIQ*) = ^NSString*(XMPPIQ* response) {
+        NSString* uri = [response findFirst:@"{http://jabber.org/protocol/commands}command/{jabber:x:data}x/field<var=uri>/value#"];
+        if(uri == nil)
+            return nil;
+        NSRegularExpression* re = [NSRegularExpression regularExpressionWithPattern:@"[?;&]preauth=([^;&#]+)" options:0 error:nil];
+        NSTextCheckingResult* m = [re firstMatchInString:uri options:0 range:NSMakeRange(0, uri.length)];
+        if(m == nil)
+            return nil;
+        NSString* token = [[uri substringWithRange:[m rangeAtIndex:1]] stringByRemovingPercentEncoding];
+        if(token == nil || [token rangeOfString:@"^[A-Za-z0-9_-]{8,128}$" options:NSRegularExpressionSearch].location == NSNotFound)
+            return nil;
+        return token;
+    };
+    NSString* (^errorOf)(XMPPIQ*) = ^NSString*(XMPPIQ* error) {
+        NSString* condition = [error findFirst:@"error/{urn:ietf:params:xml:ns:xmpp-stanzas}!text$"];
+        NSString* text = [error findFirst:@"error/{urn:ietf:params:xml:ns:xmpp-stanzas}text#"];
+        //ejabberd 26 risponde bad-request con un testo quando gli inviti sono finiti
+        if([@"bad-request" isEqualToString:condition] && text != nil && [text rangeOfString:@"maximum|limit|too many|exceed" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound)
+            return @"resource-constraint";
+        return condition ?: @"error";
+    };
+    XMPPIQ* first = [[XMPPIQ alloc] initWithType:kiqSetType to:server];
+    [first addChildNode:[[MLXMLNode alloc] initWithElement:@"command" andNamespace:@"http://jabber.org/protocol/commands" withAttributes:@{
+        @"node": @"urn:xmpp:invite#create-account",
+        @"action": @"execute",
+    } andChildren:@[] andData:nil]];
+    [self sendIq:first withResponseHandler:^(XMPPIQ* response) {
+        NSString* direct = tokenOf(response);
+        if(direct != nil)
+        {
+            completion(direct, nil);
+            return;
+        }
+        NSString* status = [response findFirst:@"{http://jabber.org/protocol/commands}command@status"];
+        if([@"completed" isEqualToString:status])
+        {
+            completion(nil, @"no-token");
+            return;
+        }
+        //il server chiede prima il suo modulo (XEP-0401 lo permette): lo rimandiamo con l'amicizia (roster-subscription)
+        NSString* session = [response findFirst:@"{http://jabber.org/protocol/commands}command@sessionid"];
+        NSString* formType = [response findFirst:@"{http://jabber.org/protocol/commands}command/{jabber:x:data}x/field<var=FORM_TYPE>/value#"];
+        NSMutableArray* fields = [NSMutableArray new];
+        if(formType != nil)
+            [fields addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": @"FORM_TYPE", @"type": @"hidden"} andChildren:@[
+                [[MLXMLNode alloc] initWithElement:@"value" andData:formType]
+            ] andData:nil]];
+        [fields addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": @"roster-subscription"} andChildren:@[
+            [[MLXMLNode alloc] initWithElement:@"value" andData:@"true"]
+        ] andData:nil]];
+        NSMutableDictionary* attrs = [@{@"node": @"urn:xmpp:invite#create-account", @"action": @"complete"} mutableCopy];
+        if(session != nil)
+            attrs[@"sessionid"] = session;
+        XMPPIQ* second = [[XMPPIQ alloc] initWithType:kiqSetType to:server];
+        [second addChildNode:[[MLXMLNode alloc] initWithElement:@"command" andNamespace:@"http://jabber.org/protocol/commands" withAttributes:attrs andChildren:@[
+            [[MLXMLNode alloc] initWithElement:@"x" andNamespace:@"jabber:x:data" withAttributes:@{@"type": @"submit"} andChildren:fields andData:nil]
+        ] andData:nil]];
+        [self sendIq:second withResponseHandler:^(XMPPIQ* response2) {
+            NSString* token = tokenOf(response2);
+            completion(token, token == nil ? @"no-token" : nil);
+        } andErrorHandler:^(XMPPIQ* error) {
+            completion(nil, errorOf(error));
+        }];
+    } andErrorHandler:^(XMPPIQ* error) {
+        completion(nil, errorOf(error));
+    }];
+}
+
+-(NSData* _Nullable) veloServerCertificate
+{
+    if(![self.oStream isKindOfClass:[MLStream class]])
+        return nil;
+    return [((MLStream*)self.oStream) veloPeerCertificate];
+}
+
 -(void) publishAvatar:(UIImage*) image
 {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{

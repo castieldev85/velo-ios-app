@@ -891,6 +891,29 @@
     }
 }
 
+//VELO: come channelBindingData_TLSServerEndPoint ma senza asserzioni: nil se lo stream non e' aperto o non ha TLS
+-(NSData* _Nullable) veloPeerCertificate
+{
+    @synchronized(self.shared_state) {
+        if([self streamStatus] < NSStreamStatusOpen || [self streamStatus] >= NSStreamStatusClosed || !self.shared_state.hasTLS || self.shared_state.connection == nil)
+            return nil;
+        nw_protocol_metadata_t p_metadata = nw_connection_copy_protocol_metadata(self.shared_state.connection, nw_protocol_copy_tls_definition());
+        if(p_metadata == nil || !nw_protocol_metadata_is_tls(p_metadata))
+            return nil;
+        sec_protocol_metadata_t s_metadata = nw_tls_copy_sec_protocol_metadata(p_metadata);
+        __block NSData* cert = nil;
+        sec_protocol_metadata_access_peer_certificate_chain(s_metadata, ^(sec_certificate_t certificate) {
+            if(cert == nil)
+            {
+                SecCertificateRef certRef = sec_certificate_copy_ref(certificate);
+                cert = (__bridge_transfer NSData*)SecCertificateCopyData(certRef);
+                CFRelease(certRef);
+            }
+        });
+        return cert;
+    }
+}
+
 -(NSData*) channelBindingData_TLSServerEndPoint
 {
     @synchronized(self.shared_state) {

@@ -254,6 +254,14 @@ typedef void (^monal_iq_handler_t)(XMPPIQ* _Nullable);
 -(void) initSession;
 -(void) sendDisplayMarkerForMessages:(NSArray<MLMessage*>*) unread;
 -(void) publishAvatar:(UIImage*) image;
+//VELO: certificato TLS del server di questo account (DER), per le impronte dell'invito; nil se non collegati
+-(NSData* _Nullable) veloServerCertificate;
+//VELO: copertina del profilo (nodo PEP urn:velo:cover:0, come VeloCover della Android)
+-(void) veloFetchCoverOf:(NSString*) jid completion:(void (^)(NSData* _Nullable jpeg, BOOL gone)) completion;
+-(void) veloPublishCover:(NSData*) jpeg;
+-(void) veloRemoveCover;
+//VELO: "Invita un amico" (XEP-0401 urn:xmpp:invite#create-account con amicizia, come VeloFriendInvite della Android)
+-(void) veloCreateFriendInvite:(void (^)(NSString* _Nullable token, NSString* _Nullable error)) completion;
 -(void) publishStatusMessage:(NSString*) message;
 -(void) delayIncomingMessageStanzasForArchiveJid:(NSString*) archiveJid;
 

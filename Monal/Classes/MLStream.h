@@ -27,6 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nullable, readonly) NSArray* supportedChannelBindingTypes;
 -(NSData* _Nullable) channelBindingDataForType:(NSString* _Nullable) type;
+//VELO: certificato del server (il primo della catena, DER), per le impronte di un invito; nil se non c'e' TLS
+-(NSData* _Nullable) veloPeerCertificate;
 @end
 
 @interface MLInputStream : MLStream

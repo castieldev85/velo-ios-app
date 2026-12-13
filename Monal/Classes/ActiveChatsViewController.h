@@ -45,6 +45,8 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) showContacts;
 -(void) deleteConversation;
 -(void) showSettings;
+//VELO: la scheda Profilo della barra in basso (con piu' account prima si sceglie quale)
+-(void) veloShowProfile;
 -(void) showGeneralSettings;
 -(void) prependGeneralSettings;
 -(void) prependOneClickRegistration;
