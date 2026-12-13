@@ -459,6 +459,7 @@ static NSMutableDictionary* _typingNotifications;
             NSDictionary* veloViewOnce = nil;
             NSDictionary* veloStory = nil;
             NSDictionary* veloWipe = nil;
+            NSDictionary* veloReactions = nil;
             for(NSDictionary* extra in (veloPQ[@"error"] == nil ? veloPQ[@"extras"] : nil))
             {
                 NSString* name = extra[@"name"];
@@ -475,6 +476,8 @@ static NSMutableDictionary* _typingNotifications;
                     veloStory = extra;
                 else if([name isEqualToString:@"wipe"] && [ns isEqualToString:@"urn:velo:remote-wipe:0"])
                     veloWipe = extra[@"attrs"];
+                else if([name isEqualToString:@"reactions"] && [ns isEqualToString:@"urn:xmpp:reactions:0"])
+                    veloReactions = extra;
             }
             if(veloWipe != nil)
             {
@@ -520,6 +523,46 @@ static NSMutableDictionary* _typingNotifications;
                         @"veloReload": @YES,
                     }];
                 }
+                return nil;
+            }
+            if(veloReactions != nil)
+            {
+                //VELO: reazioni e voti dei sondaggi: la Velo Android li manda solo dentro la busta PQ (VeloReactionGuard),
+                //col testo di riserva (citazione + emoji) che qui non si mostra come messaggio
+                NSString* reactionId = veloReactions[@"attrs"][@"id"];
+                NSMutableOrderedSet* reactions = [NSMutableOrderedSet new];
+                for(NSString* r in (veloReactions[@"list"] ?: @[]))
+                {
+                    NSString* trimmed = [r stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+                    if(trimmed.length > 0)
+                        [reactions addObject:trimmed];
+                }
+                NSNumber* historyId = reactionId == nil ? nil : [[DataLayer sharedInstance] getReactionHistoryIDForMessageIdOrStanzaId:reactionId inChat:possiblyUnknownContact];
+                if(historyId != nil && !isMLhistory)
+                {
+                    NSDate* reactionDate = [messageNode findFirst:@"{urn:xmpp:delay}delay@stamp|datetime"];
+                    if(reactionDate == nil)
+                        reactionDate = [NSDate date];
+                    [[DataLayer sharedInstance] setReactions:reactions fromJid:messageNode.fromUser orOccupantId:nil forHistoryId:historyId withDate:reactionDate andActualFrom:nil];
+                    MLContact* reactingContact = [MLContact createContactFromJid:messageNode.fromUser andAccountID:account.accountID];
+                    NSArray<MLReactionsEntry*>* allReactions = [[DataLayer sharedInstance] getReactionsForHistoryId:historyId];
+                    MLReactionsEntry* changedReactions = nil;
+                    for(MLReactionsEntry* entry in allReactions)
+                        if([entry.contact isEqual:reactingContact])
+                            changedReactions = entry;
+                    [[MLNotificationQueue currentQueue] postNotificationName:kMonalUpdatedMessageNotice object:account userInfo:@{
+                        @"message": [MLMessage createMessageFromHistoryID:historyId],
+                        @"showAlert": @(inbound),
+                        @"contact": possiblyUnknownContact,
+                        @"LMCReplaced": @NO,
+                        @"reactionsUpdate": @YES,
+                        @"reactions": allReactions,
+                        @"reactingContact": reactingContact,
+                        @"changedReactions": nilWrapper(changedReactions),
+                    }];
+                }
+                else
+                    DDLogWarn(@"VELO PQ: reactions for unknown message '%@' from %@", reactionId, messageNode.fromUser);
                 return nil;
             }
             if(veloPQ[@"body"] != nil)

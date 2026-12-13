@@ -4290,6 +4290,54 @@ static NSRegularExpression* fastTokenRemovalRegex;
 -(void) sendReactions:(NSOrderedSet*) reactions forMessage:(MLMessage*) message
 {
     DDLogInfo(@"Sending reactions for message %@: %@", message, reactions);
+    //VELO: reazioni e voti dei sondaggi partono SOLO dentro la busta PQ, come la Velo Android (VeloReactionGuard):
+    //in chiaro o con l'OMEMO vecchio la lista delle reazioni viaggerebbe fuori dalla cifratura
+#ifndef DISABLE_OMEMO
+    if(message.isMuc || ![self.omemo veloPQHasDevicesFor:message.buddyName])
+    {
+        DDLogWarn(@"VELO: refusing to send reactions outside PQ (muc=%@)", bool2str(message.isMuc));
+        return;
+    }
+    {
+        NSString* (^esc)(NSString*) = ^NSString*(NSString* v) {
+            return [[[[v stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
+                      stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
+                     stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"]
+                    stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
+        };
+        NSMutableString* reactionsXML = [NSMutableString stringWithFormat:@"<reactions xmlns=\"urn:xmpp:reactions:0\" id=\"%@\">", esc(message.messageId)];
+        for(NSString* reaction in reactions)
+            [reactionsXML appendFormat:@"<reaction>%@</reaction>", esc(reaction)];
+        [reactionsXML appendString:@"</reactions>"];
+        NSArray* extra = @[
+            reactionsXML,
+            @"<fallback xmlns=\"urn:xmpp:fallback:0\" for=\"urn:xmpp:reactions:0\"><body xmlns=\"urn:xmpp:fallback:0\"/></fallback>",
+        ];
+        NSString* fallbackBody = reactions.count > 0 ? [[reactions array] componentsJoinedByString:@" "] : nil;
+        XMPPMessage* pqNode = [[XMPPMessage alloc] initWithType:kMessageChatType to:message.buddyName];
+        int r = [self.omemo veloPQEncryptMessage:pqNode withMessage:fallbackBody extraXML:extra toContact:message.buddyName];
+        if(r != 1)
+        {
+            DDLogWarn(@"VELO PQ: reactions for %@ NOT sent (result %d)", message.messageId, r);
+            return;
+        }
+        [self addEME:@"urn:velo:omemo-pq:1" withName:@"PQ-OMEMO2" toMessageNode:pqNode];
+        [pqNode setStoreHint];
+        [self dispatchAsyncOnReceiveQueue: ^{
+            [self send:pqNode];
+            [[DataLayer sharedInstance] setReactions:reactions fromJid:self.connectionProperties.identity.jid orOccupantId:nil forHistoryId:message.messageDBId withDate:[NSDate date] andActualFrom:nil];
+            [[MLNotificationQueue currentQueue] postNotificationName:kMonalUpdatedMessageNotice object:self userInfo:@{
+                @"message": message,
+                @"showAlert": @NO,
+                @"contact": message.chatContact,
+                @"LMCReplaced": @NO,
+                @"reactionsUpdate": @YES,
+                @"reactions": [[DataLayer sharedInstance] getReactionsForHistoryId:message.messageDBId],
+            }];
+        }];
+        return;
+    }
+#endif
     XMPPMessage* messageNode = [[XMPPMessage alloc] initToContact:message.chatContact];
     
     NSMutableArray* reactionNodes = [NSMutableArray new];

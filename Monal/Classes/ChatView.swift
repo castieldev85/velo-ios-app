@@ -135,6 +135,9 @@ struct ChatView: View {
     //VELO: nil = spenta, altrimenti i secondi della visualizzazione singola per le prossime foto/video
     @State private var veloViewOnceArmed: Int? = nil
     @State private var veloViewOnce: VeloViewOnceItem?
+    //VELO: sondaggi (nuovo sondaggio dal menu dell'orologio, voto dal menu del messaggio)
+    @State private var veloPollComposer = false
+    @State private var veloPollVote: VeloPollVoteItem?
 
     init(contact: ObservableKVOWrapper<MLContact>) {
         _contact = StateObject(wrappedValue:contact)
@@ -143,7 +146,7 @@ struct ChatView: View {
     }
 
     enum MessageAction: MessageMenuAction {
-        case copy, edit, retract, moderate, delete, resend, openOnce
+        case copy, edit, retract, moderate, delete, resend, openOnce, vote
 
         func title() -> String {
             switch self {
@@ -161,6 +164,8 @@ struct ChatView: View {
                     "Invia di nuovo"
                 case .openOnce:
                     "Apri (una volta)"
+                case .vote:
+                    "Vota"
             }
         }
 
@@ -182,6 +187,8 @@ struct ChatView: View {
                     Image(systemName: "paperplane")
                 case .openOnce:
                     Image(systemName: "eye")
+                case .vote:
+                    Image(systemName: "chart.bar")
             }
         }
 
@@ -200,6 +207,10 @@ struct ChatView: View {
                 return [.resend, .delete]
             }
             var availableActions: [MessageAction] = []
+            //VELO: sondaggio (come la Velo Android): si vota con la reazione del proprio numero, solo dentro la busta PQ
+            if !mlMessage.isMuc && VeloPoll.parse(mlMessage.messageText) != nil && account.omemo.veloPQHasDevices(for: contact.contactJid) {
+                availableActions.append(.vote)
+            }
             if message.hasText {
                 availableActions.append(.copy)
             }
@@ -642,6 +653,10 @@ struct ChatView: View {
                     self.account.retractMessage(mlMessage)
                 case .moderate:
                     messageToModerate = mlMessage
+                case .vote:
+                    if let poll = VeloPoll.parse(mlMessage.messageText) {
+                        veloPollVote = VeloPollVoteItem(id: mlMessage.messageDBId, message: mlMessage, poll: poll)
+                    }
                 case .openOnce:
                     veloOpenViewOnce(mlMessage, seconds: (message as! ChatViewMessage).veloViewOnceSeconds ?? 0)
                 case .delete:
@@ -799,6 +814,15 @@ struct ChatView: View {
         .fullScreenCover(item: $veloViewOnce) { item in
             VeloViewOnceViewer(item: item)
         }
+        .sheet(isPresented: $veloPollComposer) {
+            VeloPollComposer { text in
+                guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
+                messages.append(ChatViewMessage(newMLMessage))
+            }
+        }
+        .sheet(item: $veloPollVote) { item in
+            VeloPollVoteSheet(item: item, account: account)
+        }
         .sheet(item: $selectedContactForContactDetails) { selectedContact in
             AnyView(AddTopLevelNavigation(withDelegate:nil, to:ContactDetails(delegate:nil, contact:selectedContact)))
         }
@@ -947,6 +971,16 @@ struct ChatView: View {
                                     } else {
                                         Text(VeloMessageRules.timerLabel(seconds))
                                     }
+                                }
+                            }
+                        }
+                        //VELO: sondaggio come la Velo Android (si vota con le reazioni, che viaggiano solo nella busta PQ)
+                        if account.omemo.veloPQHasDevices(for: contact.obj.contactJid) {
+                            Section("Invia") {
+                                Button {
+                                    veloPollComposer = true
+                                } label: {
+                                    Label("Sondaggio", systemImage: "chart.bar")
                                 }
                             }
                         }

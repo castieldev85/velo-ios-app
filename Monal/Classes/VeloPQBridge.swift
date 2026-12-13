@@ -133,7 +133,8 @@ import VeloPQ
                 guard let node = try? VeloPQXML.parse(xml) else { continue }
                 var texts: [String: String] = [:]
                 for kid in node.kids where texts[kid.name] == nil { texts[kid.name] = kid.text }
-                extras.append(["name": node.name, "ns": node.ns ?? "", "attrs": node.attrs, "texts": texts])
+                //VELO: "list" = i testi di tutti i figli in ordine (le <reaction> di una <reactions> sono piu' d'una)
+                extras.append(["name": node.name, "ns": node.ns ?? "", "attrs": node.attrs, "texts": texts, "list": node.kids.map { $0.text }])
             }
             out["extras"] = extras
             //VELO: la Velo Android carica i file senza estensione e mette il tipo vero qui dentro
