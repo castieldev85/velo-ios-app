@@ -716,6 +716,8 @@ static BOOL _dnssecWarningDisplayed;
     [VeloTorUI attachHomeTitleTo:self];
     //VELO: barra in basso come la Velo Android (Chat, Contatti, Impostazioni, Profilo)
     __weak ActiveChatsViewController* weakSelf = self;
+    //VELO: schede di benvenuto la prima volta (come VeloIntro della Android)
+    [VeloIntro maybeShowFrom:self];
     [VeloHome showBarOn:self chats:^{
         UITableView* table = weakSelf.chatListTable;
         [table setContentOffset:CGPointMake(0, -table.adjustedContentInset.top) animated:YES];
@@ -1093,7 +1095,10 @@ static BOOL _dnssecWarningDisplayed;
     if(activeCall != nil)
         [self presentCall:activeCall];
     else
-        [self presentCall:[appDelegate.voipProcessor initiateCallWithType:callType toContact:contact]];
+        //VELO: prima di ogni chiamata in uscita: non passa da Tor (come VeloCallWarning della Android)
+        [VeloCallWarning confirmFrom:self call:^{
+            [self presentCall:[appDelegate.voipProcessor initiateCallWithType:callType toContact:contact]];
+        }];
 }
 
 -(void) callContact:(MLContact*) contact withUIKitSender:(_Nullable id) sender
@@ -1107,11 +1112,15 @@ static BOOL _dnssecWarningDisplayed;
         UIAlertController* alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Call Type", @"") message:NSLocalizedString(@"What call do you want to place?", @"") preferredStyle:UIAlertControllerStyleActionSheet];
         [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"🎵 Audio", @"") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self dismissViewControllerAnimated:YES completion:nil];
-            [self presentCall:[appDelegate.voipProcessor initiateCallWithType:MLCallTypeAudio toContact:contact]];
+            [VeloCallWarning confirmFrom:self call:^{
+                [self presentCall:[appDelegate.voipProcessor initiateCallWithType:MLCallTypeAudio toContact:contact]];
+            }];
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"🎥 Video", @"") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self dismissViewControllerAnimated:YES completion:nil];
-            [self presentCall:[appDelegate.voipProcessor initiateCallWithType:MLCallTypeVideo toContact:contact]];
+            [VeloCallWarning confirmFrom:self call:^{
+                [self presentCall:[appDelegate.voipProcessor initiateCallWithType:MLCallTypeVideo toContact:contact]];
+            }];
         }]];
         [alert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
             [self dismissViewControllerAnimated:YES completion:nil];
