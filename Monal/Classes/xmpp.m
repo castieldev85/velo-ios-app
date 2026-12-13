@@ -6504,12 +6504,12 @@ static NSRegularExpression* fastTokenRemovalRegex;
         [children addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": @"FORM_TYPE", @"type": @"hidden"} andChildren:@[
             [[MLXMLNode alloc] initWithElement:@"value" andData:@"http://jabber.org/protocol/admin"]
         ] andData:nil]];
-        for(NSString* var in fields)
+        for(NSString* fieldName in fields)
         {
             NSMutableArray* values = [NSMutableArray new];
-            for(NSString* value in fields[var])
+            for(NSString* value in fields[fieldName])
                 [values addObject:[[MLXMLNode alloc] initWithElement:@"value" andData:value]];
-            [children addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": var} andChildren:values andData:nil]];
+            [children addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": fieldName} andChildren:values andData:nil]];
         }
         NSMutableDictionary* attrs = [@{@"node": node, @"action": @"complete"} mutableCopy];
         NSString* session = [response findFirst:@"{http://jabber.org/protocol/commands}command@sessionid"];
