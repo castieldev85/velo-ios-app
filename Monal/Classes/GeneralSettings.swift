@@ -255,10 +255,7 @@ struct UserInterfaceSettings: View {
                     Text("Show inline geo location")
                     Text("Received geo locations are shared with Apple's Maps App.")
                 }
-                SettingsToggle(isOn: $generalSettingsDefaultsDB.showURLPreview) {
-                    Text("Show URL previews")
-                    Text("The operator of the webserver providing that URL may see your IP address.")
-                }
+                //VELO: anteprime dei link bloccate per sempre (come VeloPrivacy della Android): nessun interruttore
                 SettingsToggle(isOn: $generalSettingsDefaultsDB.useInlineSafari) {
                     Text("Open URLs inline in Safari")
                     Text("When disabled, URLs will opened in your default browser (that might not be Safari).")

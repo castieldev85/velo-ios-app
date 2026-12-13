@@ -237,6 +237,8 @@ struct VeloProfileView: View {
     @State private var showInvite = false
     @State private var showPassword = false
     @State private var copied = false
+    @State private var isAdmin = false
+    @State private var showAdmin = false
 
     private var jid: String { account.connectionProperties.identity.jid }
     private var user: String { HelperTools.splitJid(jid)["node"] ?? "" }
@@ -322,6 +324,9 @@ struct VeloProfileView: View {
                         close()
                         activeChats?.showSettings()
                     }
+                    if isAdmin {
+                        row("person.3.fill", "Gestione utenti", "Crea utenti, cambia password, blocca o elimina") { showAdmin = true }
+                    }
                     if (MLXMPPManager.sharedInstance().connectedXMPP as? [xmpp])?.count ?? 0 > 1 {
                         row("person.2.circle", "Profili", "Cambia profilo") {
                             close()
@@ -369,12 +374,14 @@ struct VeloProfileView: View {
                 Button("Salva") { saveName(draftName) }
             }
             .sheet(isPresented: $showInvite) { VeloFriendInviteView(account: account) }
+            .sheet(isPresented: $showAdmin) { VeloAdminView(account: account) }
             .sheet(isPresented: $showPassword) { NavigationStack { ChangePassword(accountID: account.accountID) } }
         }
         .onAppear {
             name = (DataLayer.sharedInstance().details(forAccount: account.accountID)?[kRosterName] as? String) ?? ""
             cover = VeloCoverStore.cached(jid)
             VeloCoverStore.fetch(account, jid: jid) { cover = $0 }
+            account.veloAdminCheck { ok in DispatchQueue.main.async { isAdmin = ok } }
         }
     }
 

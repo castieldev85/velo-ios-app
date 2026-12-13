@@ -141,6 +141,7 @@ struct ChatView: View {
     //VELO: dettatura e trascrizione sul telefono
     @State private var veloDictation = false
     @State private var veloTranscript: VeloTranscriptItem?
+    @State private var veloTranslate: VeloTranslateItem?
 
     init(contact: ObservableKVOWrapper<MLContact>) {
         _contact = StateObject(wrappedValue:contact)
@@ -149,7 +150,7 @@ struct ChatView: View {
     }
 
     enum MessageAction: MessageMenuAction {
-        case copy, edit, retract, moderate, delete, resend, openOnce, vote, transcribe
+        case copy, edit, retract, moderate, delete, resend, openOnce, vote, transcribe, translate
 
         func title() -> String {
             switch self {
@@ -171,6 +172,8 @@ struct ChatView: View {
                     "Vota"
                 case .transcribe:
                     "Trascrivi"
+                case .translate:
+                    "Traduci"
             }
         }
 
@@ -196,6 +199,8 @@ struct ChatView: View {
                     Image(systemName: "chart.bar")
                 case .transcribe:
                     Image(systemName: "text.bubble")
+                case .translate:
+                    Image(systemName: "translate")
             }
         }
 
@@ -224,6 +229,7 @@ struct ChatView: View {
             }
             if message.hasText {
                 availableActions.append(.copy)
+                availableActions.append(.translate)
             }
 
             if !mlMessage.inbound && DataLayer.sharedInstance().checkLMCEligible(mlMessage.messageDBId, encrypted: mlMessage.encrypted || contact.isEncrypted, historyBaseID: nil) {
@@ -665,6 +671,8 @@ struct ChatView: View {
                     self.account.retractMessage(mlMessage)
                 case .moderate:
                     messageToModerate = mlMessage
+                case .translate:
+                    veloTranslate = VeloTranslateItem(text: message.text)
                 case .transcribe:
                     if let url = mlMessage.fileInfo?.fileURL {
                         veloTranscript = VeloTranscriptItem(file: url)
@@ -847,6 +855,9 @@ struct ChatView: View {
         }
         .sheet(item: $veloTranscript) { item in
             VeloTranscriptSheet(item: item)
+        }
+        .sheet(item: $veloTranslate) { item in
+            VeloTranslateSheet(item: item)
         }
         .sheet(item: $selectedContactForContactDetails) { selectedContact in
             AnyView(AddTopLevelNavigation(withDelegate:nil, to:ContactDetails(delegate:nil, contact:selectedContact)))

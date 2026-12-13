@@ -1838,7 +1838,15 @@ $$instance_handler(veloPQBundleResult, account.omemo, $$ID(xmpp*, account), $$ID
         DDLogWarn(@"VELO PQ: no bundle item %@ from %@", rid, jid);
         return;
     }
+    //VELO: come VeloDeviceAlert della Android: un contatto che si conosceva gia' comincia a usare un telefono nuovo
+    BOOL knownBefore = [self.veloPQ hasSessionWithJid:jid deviceId:rid.unsignedIntValue];
+    NSUInteger otherDevices = [self veloPeerHybridFingerprintsFor:jid].count;
     NSString* error = [self.veloPQ buildSessionWithJid:jid deviceId:rid.unsignedIntValue bundleXML:item.XMLString];
+    if(error == nil && !knownBefore && otherDevices > 0 && ![jid isEqualToString:self.account.connectionProperties.identity.jid] && [self.veloPQ hasSessionWithJid:jid deviceId:rid.unsignedIntValue])
+    {
+        MLContact* contact = [MLContact createContactFromJid:jid andAccountID:self.account.accountID];
+        [self postOMEMOMessageForUser:jid withMessage:[NSString stringWithFormat:@"Velo: %@ ha cominciato a usare un nuovo dispositivo. Se non te l'aspettavi, verificalo con il codice QR (Dettagli contatto → Verifica).", contact.contactDisplayName]];
+    }
     if(error != nil && [error containsString:@"CAMBIATA"])
         [self postOMEMOMessageForUser:jid withMessage:[NSString stringWithFormat:@"Velo: l'identita' post-quantistica di %@ e' cambiata, messaggi bloccati finche' non la verifichi di nuovo.", jid]];
 $$

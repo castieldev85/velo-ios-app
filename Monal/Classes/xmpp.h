@@ -261,6 +261,9 @@ typedef void (^monal_iq_handler_t)(XMPPIQ* _Nullable);
 -(void) veloPublishCover:(NSData*) jpeg;
 -(void) veloRemoveCover;
 //VELO: "Invita un amico" (XEP-0401 urn:xmpp:invite#create-account con amicizia, come VeloFriendInvite della Android)
+//VELO: gestione utenti per l'admin del server (XEP-0133, come VeloAdmin della Android)
+-(void) veloAdminCheck:(void (^)(BOOL isAdmin)) completion;
+-(void) veloAdminRun:(NSString*) command fields:(NSDictionary<NSString*, NSArray<NSString*>*>* _Nullable) fields listVar:(NSString* _Nullable) listVar completion:(void (^)(BOOL ok, NSArray<NSString*>* jids)) completion;
 -(void) veloCreateFriendInvite:(void (^)(NSString* _Nullable token, NSString* _Nullable error)) completion;
 -(void) publishStatusMessage:(NSString*) message;
 -(void) delayIncomingMessageStanzasForArchiveJid:(NSString*) archiveJid;

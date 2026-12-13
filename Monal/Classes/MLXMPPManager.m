@@ -61,6 +61,18 @@ static const int pingFreqencyMinutes = 5;       //about the same Conversations u
     
     //upgrade url preview
     [self upgradeBoolUserSettingsIfUnset:@"ShowURLPreview" toDefault:YES];
+
+    //VELO: privacy come VeloPrivacy della Android: conferme di lettura, "sta scrivendo" e ultimo accesso partono spenti
+    //(restano attivabili); le anteprime dei link sono bloccate per sempre (il telefono scaricherebbe la pagina
+    //rivelando il proprio IP al sito). Una volta sola anche per le installazioni gia' fatte.
+    if(![[HelperTools defaultsDB] boolForKey:@"veloPrivacyDefaults1"])
+    {
+        [[HelperTools defaultsDB] setBool:NO forKey:@"SendLastUserInteraction"];
+        [[HelperTools defaultsDB] setBool:NO forKey:@"SendLastChatState"];
+        [[HelperTools defaultsDB] setBool:NO forKey:@"SendDisplayedMarkers"];
+        [[HelperTools defaultsDB] setBool:YES forKey:@"veloPrivacyDefaults1"];
+    }
+    [[HelperTools defaultsDB] setBool:NO forKey:@"ShowURLPreview"];
     
     //upgrade message autodeletion and migrate old "3 days" setting
     NSNumber* oldAutodelete = [[HelperTools defaultsDB] objectForKey:@"AutodeleteAllMessagesAfter3Days"];

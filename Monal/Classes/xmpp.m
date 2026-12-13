@@ -6453,6 +6453,78 @@ static NSRegularExpression* fastTokenRemovalRegex;
     [self.pubsub deleteNode:@"urn:velo:cover:0"];
 }
 
+-(void) veloAdminCheck:(void (^)(BOOL isAdmin)) completion
+{
+    XMPPIQ* iq = [[XMPPIQ alloc] initWithType:kiqGetType to:self.connectionProperties.identity.domain];
+    [iq addChildNode:[[MLXMLNode alloc] initWithElement:@"query" andNamespace:@"http://jabber.org/protocol/disco#items" withAttributes:@{@"node": @"http://jabber.org/protocol/commands"} andChildren:@[] andData:nil]];
+    [self sendIq:iq withResponseHandler:^(XMPPIQ* response) {
+        BOOL found = NO;
+        for(NSString* node in [response find:@"{http://jabber.org/protocol/disco#items}query/item@node"])
+            if([@"http://jabber.org/protocol/admin#add-user" isEqualToString:node])
+                found = YES;
+        completion(found);
+    } andErrorHandler:^(XMPPIQ* error) {
+        completion(NO);
+    }];
+}
+
+-(void) veloAdminRun:(NSString*) command fields:(NSDictionary<NSString*, NSArray<NSString*>*>* _Nullable) fields listVar:(NSString* _Nullable) listVar completion:(void (^)(BOOL ok, NSArray<NSString*>* jids)) completion
+{
+    NSString* server = self.connectionProperties.identity.domain;
+    NSString* node = [@"http://jabber.org/protocol/admin#" stringByAppendingString:command];
+    NSArray<NSString*>* (^jidsOf)(XMPPIQ*) = ^NSArray<NSString*>*(XMPPIQ* response) {
+        if(listVar == nil)
+            return @[];
+        NSMutableArray* list = [NSMutableArray new];
+        for(NSString* value in [response find:[NSString stringWithFormat:@"{http://jabber.org/protocol/commands}command/{jabber:x:data}x/field<var=%@>/value#", listVar]])
+        {
+            NSDictionary* parts = [HelperTools splitJid:value];
+            if(parts[@"user"] != nil)
+                [list addObject:parts[@"user"]];
+        }
+        return [list sortedArrayUsingSelector:@selector(compare:)];
+    };
+    BOOL (^completed)(XMPPIQ*) = ^BOOL(XMPPIQ* response) {
+        return [@"completed" isEqualToString:[response findFirst:@"{http://jabber.org/protocol/commands}command@status"]];
+    };
+    XMPPIQ* first = [[XMPPIQ alloc] initWithType:kiqSetType to:server];
+    [first addChildNode:[[MLXMLNode alloc] initWithElement:@"command" andNamespace:@"http://jabber.org/protocol/commands" withAttributes:@{@"node": node, @"action": @"execute"} andChildren:@[] andData:nil]];
+    [self sendIq:first withResponseHandler:^(XMPPIQ* response) {
+        //le liste rispondono subito
+        if(fields == nil)
+        {
+            completion(completed(response), jidsOf(response));
+            return;
+        }
+        NSMutableArray* children = [NSMutableArray new];
+        [children addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": @"FORM_TYPE", @"type": @"hidden"} andChildren:@[
+            [[MLXMLNode alloc] initWithElement:@"value" andData:@"http://jabber.org/protocol/admin"]
+        ] andData:nil]];
+        for(NSString* var in fields)
+        {
+            NSMutableArray* values = [NSMutableArray new];
+            for(NSString* value in fields[var])
+                [values addObject:[[MLXMLNode alloc] initWithElement:@"value" andData:value]];
+            [children addObject:[[MLXMLNode alloc] initWithElement:@"field" withAttributes:@{@"var": var} andChildren:values andData:nil]];
+        }
+        NSMutableDictionary* attrs = [@{@"node": node, @"action": @"complete"} mutableCopy];
+        NSString* session = [response findFirst:@"{http://jabber.org/protocol/commands}command@sessionid"];
+        if(session != nil)
+            attrs[@"sessionid"] = session;
+        XMPPIQ* second = [[XMPPIQ alloc] initWithType:kiqSetType to:server];
+        [second addChildNode:[[MLXMLNode alloc] initWithElement:@"command" andNamespace:@"http://jabber.org/protocol/commands" withAttributes:attrs andChildren:@[
+            [[MLXMLNode alloc] initWithElement:@"x" andNamespace:@"jabber:x:data" withAttributes:@{@"type": @"submit"} andChildren:children andData:nil]
+        ] andData:nil]];
+        [self sendIq:second withResponseHandler:^(XMPPIQ* response2) {
+            completion(completed(response2), @[]);
+        } andErrorHandler:^(XMPPIQ* error) {
+            completion(NO, @[]);
+        }];
+    } andErrorHandler:^(XMPPIQ* error) {
+        completion(NO, @[]);
+    }];
+}
+
 -(void) veloCreateFriendInvite:(void (^)(NSString* _Nullable token, NSString* _Nullable error)) completion
 {
     NSString* server = self.connectionProperties.identity.domain;
