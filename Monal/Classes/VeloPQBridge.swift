@@ -516,6 +516,26 @@ enum VeloPQXML {
         viewOnceArmed["\(account.stringValue)|\(jid)"] = seconds
     }
 
+    /// VELO: risposta citata (XEP-0461) per il prossimo messaggio verso jid, es. la conferma di "Presa visione".
+    private static var pendingReply: [String: (xml: String, at: Date)] = [:]
+
+    @objc(setPendingReplyForAccount:jid:to:messageId:)
+    public static func setPendingReply(account: NSNumber, jid: String, to: String, messageId: String) {
+        func esc(_ v: String) -> String {
+            v.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        lock.lock(); defer { lock.unlock() }
+        pendingReply["\(account.stringValue)|\(jid)"] = ("<reply xmlns=\"urn:xmpp:reply:0\" to=\"\(esc(to))\" id=\"\(esc(messageId))\"/>", Date())
+    }
+
+    @objc(takePendingReplyXMLForAccount:jid:)
+    public static func takePendingReplyXML(account: NSNumber, jid: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        guard let pending = pendingReply.removeValue(forKey: "\(account.stringValue)|\(jid)"), Date().timeIntervalSince(pending.at) < 60 else { return nil }
+        return pending.xml
+    }
+
     /// Prima di mandare una foto o un video a visualizzazione singola: lo prende xmpp.sendMessage (entro 10 minuti).
     public static func setPendingViewOnce(account: NSNumber, jid: String, seconds: Int) {
         lock.lock(); defer { lock.unlock() }

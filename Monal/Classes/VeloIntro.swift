@@ -34,14 +34,56 @@ import UIKit
     private static var showing = false
 
     /// Mostra le schede se non le si e' mai viste e c'e' almeno un account.
+    /// VELO: "Novità" (come VeloWhatsNew della Android): dopo un aggiornamento, una volta, cosa e' cambiato.
+    /// Mai su un'installazione nuova (le schede di benvenuto bastano).
+    static let whatsNewText = """
+    Velo per iPhone ora è allineata a Velo per Android:
+    • schede Tutte, Non lette, Diretti, Canali, Richieste e barra in basso
+    • gruppi privati cifrati post-quantistici, come su Android
+    • sondaggi e "Presa visione"
+    • reazioni solo dentro la cifratura
+    • profilo con copertina e invito con codice QR
+    • dettatura, trascrizione dei vocali e traduzione, tutte sul telefono
+    • avviso quando un contatto usa un nuovo dispositivo
+    • gestione utenti per l'amministratore
+    • conferme di lettura, "sta scrivendo" e ultimo accesso spenti all'inizio
+    """
+
+    private static func maybeShowWhatsNew(from vc: UIViewController) {
+        let d = UserDefaults.standard
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "-" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "")
+        let seen = d.string(forKey: "veloWhatsNewSeen")
+        if seen == version { return }
+        //prima installazione o prima versione con le Novita': si segna e basta, si mostrano dal prossimo aggiornamento
+        //(eccezione: chi aveva gia' finito le schede di benvenuto prima di questa versione vede subito le novita')
+        if seen == nil && !d.bool(forKey: "veloWhatsNewEligible") {
+            d.set(version, forKey: "veloWhatsNewSeen")
+            return
+        }
+        guard vc.presentedViewController == nil, vc.view.window != nil else { return }
+        let alert = UIAlertController(title: "Novità", message: whatsNewText, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Ho capito", style: .default) { _ in
+            d.set(version, forKey: "veloWhatsNewSeen")
+        })
+        vc.present(alert, animated: true)
+    }
+
     @objc static func maybeShow(from vc: UIViewController) {
         let d = UserDefaults.standard
+        if !showing && d.bool(forKey: kDone) {
+            //chi ha gia' Velo (schede finite in una versione precedente) vede le novita' di questa
+            if d.string(forKey: "veloWhatsNewSeen") == nil { d.set(true, forKey: "veloWhatsNewEligible") }
+            maybeShowWhatsNew(from: vc)
+            return
+        }
         if showing || d.bool(forKey: kDone) { return }
         guard (MLXMPPManager.sharedInstance().connectedXMPP as? [xmpp])?.isEmpty == false else { return }
         guard vc.presentedViewController == nil, vc.view.window != nil else { return }
         showing = true
         let host = UIHostingController(rootView: VeloIntroView {
             d.set(true, forKey: kDone)
+            //appena viste le schede di benvenuto, le novita' di questa versione non servono
+            d.set((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") + "-" + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""), forKey: "veloWhatsNewSeen")
             showing = false
             vc.dismiss(animated: true)
         })

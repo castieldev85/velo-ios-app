@@ -142,6 +142,39 @@ struct ChatView: View {
     @State private var veloDictation = false
     @State private var veloTranscript: VeloTranscriptItem?
     @State private var veloTranslate: VeloTranslateItem?
+    //VELO: "Presa visione"
+    @State private var veloAckCompose = false
+    @State private var veloAckText = ""
+    @State private var veloAckTarget: MLMessage?
+
+    /// Velo non manda mai in chiaro: la presa visione solo in una chat cifrata PQ.
+    private var veloCanSendEncrypted: Bool {
+        if contact.isMuc {
+            return contact.mucType == kMucTypeGroup && account.omemo.veloPQMucUsesPQ(contact.obj.contactJid)
+        }
+        return account.omemo.veloPQHasDevices(for: contact.obj.contactJid)
+    }
+
+    private func veloSendText(_ text: String) {
+        guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
+        messages.append(ChatViewMessage(newMLMessage))
+    }
+
+    private func veloConfirmAck(_ request: MLMessage) {
+        let jid = contact.obj.contactJid
+        let to: String
+        let id: String
+        if contact.isMuc {
+            guard let stanzaId = request.stanzaId else { return }
+            to = "\(jid)/\(request.actualFrom)"
+            id = stanzaId
+        } else {
+            to = jid
+            id = request.messageId
+        }
+        VeloMessageRules.setPendingReply(account: account.accountID, jid: jid, to: to, messageId: id)
+        veloSendText("✅ Presa visione")
+    }
 
     init(contact: ObservableKVOWrapper<MLContact>) {
         _contact = StateObject(wrappedValue:contact)
@@ -150,7 +183,7 @@ struct ChatView: View {
     }
 
     enum MessageAction: MessageMenuAction {
-        case copy, edit, retract, moderate, delete, resend, openOnce, vote, transcribe, translate
+        case copy, edit, retract, moderate, delete, resend, openOnce, vote, transcribe, translate, ack
 
         func title() -> String {
             switch self {
@@ -174,6 +207,8 @@ struct ChatView: View {
                     "Trascrivi"
                 case .translate:
                     "Traduci"
+                case .ack:
+                    "Ho letto"
             }
         }
 
@@ -201,6 +236,8 @@ struct ChatView: View {
                     Image(systemName: "text.bubble")
                 case .translate:
                     Image(systemName: "translate")
+                case .ack:
+                    Image(systemName: "checkmark.seal")
             }
         }
 
@@ -226,6 +263,10 @@ struct ChatView: View {
             //VELO: trascrizione del messaggio vocale, tutta sul telefono (come VeloTranscriber della Android)
             if mlMessage.messageType == kMessageTypeFiletransfer, let info = mlMessage.fileInfo, info.isAudio, info.downloadState == .complete, info.fileURL != nil {
                 availableActions.append(.transcribe)
+            }
+            //VELO: "Presa visione" (come VeloAck della Android): chi riceve un messaggio che comincia con 📋 conferma di averlo letto
+            if mlMessage.inbound && mlMessage.messageType == kMessageTypeText && mlMessage.messageText.hasPrefix("📋 ") && veloCanSendEncrypted {
+                availableActions.append(.ack)
             }
             if message.hasText {
                 availableActions.append(.copy)
@@ -671,6 +712,8 @@ struct ChatView: View {
                     self.account.retractMessage(mlMessage)
                 case .moderate:
                     messageToModerate = mlMessage
+                case .ack:
+                    veloAckTarget = mlMessage
                 case .translate:
                     veloTranslate = VeloTranslateItem(text: message.text)
                 case .transcribe:
@@ -859,6 +902,25 @@ struct ChatView: View {
         .sheet(item: $veloTranslate) { item in
             VeloTranslateSheet(item: item)
         }
+        .alert("Presa visione", isPresented: $veloAckCompose) {
+            TextField("Il messaggio da far confermare", text: $veloAckText)
+            Button("Annulla", role: .cancel) {}
+            Button("Invia") {
+                let t = veloAckText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { veloSendText(t.hasPrefix("📋") ? t : "📋 " + t) }
+            }
+        } message: {
+            Text("Chi lo riceve conferma di averlo letto, e tu vedi chi e quando.")
+        }
+        .alert("Presa visione", isPresented: Binding(get: { veloAckTarget != nil }, set: { if !$0 { veloAckTarget = nil } })) {
+            Button("Annulla", role: .cancel) { veloAckTarget = nil }
+            Button("Ho letto") {
+                if let request = veloAckTarget { veloConfirmAck(request) }
+                veloAckTarget = nil
+            }
+        } message: {
+            Text("Confermi di aver letto questo messaggio? Chi l'ha mandato lo vedrà, con data e ora.")
+        }
         .sheet(item: $selectedContactForContactDetails) { selectedContact in
             AnyView(AddTopLevelNavigation(withDelegate:nil, to:ContactDetails(delegate:nil, contact:selectedContact)))
         }
@@ -1023,6 +1085,12 @@ struct ChatView: View {
                                 } label: {
                                     Label("Sondaggio", systemImage: "chart.bar")
                                 }
+                                Button {
+                                    veloAckText = ""
+                                    veloAckCompose = true
+                                } label: {
+                                    Label("Presa visione", systemImage: "checkmark.seal")
+                                }
                             }
                         }
                         //prossime foto e video a visualizzazione singola (come la Velo Android), solo verso chi ha Velo PQ
@@ -1072,6 +1140,12 @@ struct ChatView: View {
                                 veloPollComposer = true
                             } label: {
                                 Label("Sondaggio", systemImage: "chart.bar")
+                            }
+                            Button {
+                                veloAckText = ""
+                                veloAckCompose = true
+                            } label: {
+                                Label("Presa visione", systemImage: "checkmark.seal")
                             }
                         }
                     } label: {

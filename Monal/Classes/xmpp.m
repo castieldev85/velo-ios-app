@@ -4236,6 +4236,10 @@ static NSRegularExpression* fastTokenRemovalRegex;
         [veloExtra addObject:[NSString stringWithFormat:@"<ephemeral xmlns=\"urn:xmpp:ephemeral:0\" timer=\"%ld\"/>", (long)veloTimer]];
     if(veloStory != nil)
         [veloExtra addObject:veloStory];
+    //VELO: risposta citata in attesa (conferma di "Presa visione", come VeloAck della Android)
+    NSString* veloReply = (encrypt && LMCId == nil) ? [VeloMessageRules takePendingReplyXMLForAccount:self.accountID jid:contact.contactJid] : nil;
+    if(veloReply != nil)
+        [veloExtra addObject:veloReply];
     if(encrypt && !contact.isMuc)
         veloPQResult = [self.omemo veloPQEncryptMessage:messageNode withMessage:message extraXML:veloExtra toContact:contact.contactJid];
     //VELO PQ: gruppi privati come la Velo Android (busta indirizzata al gruppo, chiavi per ogni membro)
