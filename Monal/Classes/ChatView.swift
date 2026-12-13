@@ -208,7 +208,7 @@ struct ChatView: View {
             }
             var availableActions: [MessageAction] = []
             //VELO: sondaggio (come la Velo Android): si vota con la reazione del proprio numero, solo dentro la busta PQ
-            if !mlMessage.isMuc && VeloPoll.parse(mlMessage.messageText) != nil && account.omemo.veloPQHasDevices(for: contact.contactJid) {
+            if VeloPoll.parse(mlMessage.messageText) != nil && VeloPoll.canVote(in: contact, account: account, stanzaId: mlMessage.stanzaId) {
                 availableActions.append(.vote)
             }
             if message.hasText {
@@ -277,7 +277,8 @@ struct ChatView: View {
                 //VELO: valgono anche le chiavi post-quantistiche
                 omemoDeviceForContactFound = account.omemo.knownDevices(forAddressName:contact.contactJid).count > 0 || account.omemo.veloPQHasDevices(for:contact.contactJid)
             } else {
-                omemoDeviceForContactFound = false
+                //VELO: un gruppo con membri Velo PQ si cifra in PQ
+                omemoDeviceForContactFound = account.omemo.veloPQMucUsesPQ(contact.contactJid)
                 for participant in DataLayer.sharedInstance().getMembersAndParticipants(ofMuc:contact.contactJid, forAccountID:contact.accountID) {
                     if let participant_jid = participant["participant_jid"] as? String {
                         omemoDeviceForContactFound = omemoDeviceForContactFound || account.omemo.knownDevices(forAddressName:participant_jid).count > 0
@@ -1016,6 +1017,16 @@ struct ChatView: View {
                         Image(systemName: (veloTimer > 0 || veloViewOnceArmed != nil) ? "timer.circle.fill" : "timer")
                             .foregroundColor(veloPalette.onBar.color)
                     }
+                }
+
+                //VELO: sondaggio nei gruppi privati con membri Velo PQ (nelle chat singole sta nel menu dell'orologio)
+                if contact.isMuc && contact.mucType == kMucTypeGroup && account.omemo.veloPQMucUsesPQ(contact.obj.contactJid) {
+                    Button {
+                        veloPollComposer = true
+                    } label: {
+                        Image(systemName: "chart.bar").foregroundColor(veloPalette.onBar.color)
+                    }
+                    .accessibilityLabel("Sondaggio")
                 }
 
                 if ownRole == kMucRoleVisitor {

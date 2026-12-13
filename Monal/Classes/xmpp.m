@@ -2019,7 +2019,21 @@ static NSRegularExpression* fastTokenRemovalRegex;
                     // check if we need a contact request
                     NSDictionary* contactSub = [[DataLayer sharedInstance] getSubscriptionForContact:contact.contactJid andAccount:contact.accountID];
                     DDLogVerbose(@"Got subscription request for contact %@ having subscription status: %@", presenceNode.fromUser, contactSub);
-                    if(!contactSub || !([[contactSub objectForKey:@"subscription"] isEqualToString:kSubFrom] || [[contactSub objectForKey:@"subscription"] isEqualToString:kSubBoth]))
+                    //VELO: contatti automatici come la Velo Android (VeloContacts.autoAccept): dallo stesso server la richiesta
+                    //si accetta e si ricambia da sola; da altri server si ignora senza mostrarla
+                    NSString* veloOwnDomain = [self.connectionProperties.identity.domain lowercaseString];
+                    NSDictionary* veloSplit = [HelperTools splitJid:presenceNode.fromUser];
+                    NSString* veloDomain = [nilDefault(veloSplit[@"host"], @"") lowercaseString];
+                    BOOL veloOwnServer = [veloDomain isEqualToString:veloOwnDomain] || [veloDomain hasSuffix:[@"." stringByAppendingString:veloOwnDomain]];
+                    BOOL veloAlreadyAllowed = contactSub && ([[contactSub objectForKey:@"subscription"] isEqualToString:kSubFrom] || [[contactSub objectForKey:@"subscription"] isEqualToString:kSubBoth]);
+                    if(!veloOwnServer)
+                        DDLogInfo(@"VELO: ignoring contact request from other server %@", presenceNode.fromUser);
+                    else if(!veloAlreadyAllowed && veloSplit[@"node"] != nil && !contact.isBlocked)
+                    {
+                        DDLogInfo(@"VELO: auto-accepting contact request from %@", presenceNode.fromUser);
+                        [self addToRoster:contact withPreauthToken:nil];
+                    }
+                    else if(!contactSub || !([[contactSub objectForKey:@"subscription"] isEqualToString:kSubFrom] || [[contactSub objectForKey:@"subscription"] isEqualToString:kSubBoth]))
                         [[DataLayer sharedInstance] addContactRequest:contact];
                     else if(contactSub && [[contactSub objectForKey:@"subscription"] isEqualToString:kSubTo])
                         [self addToRoster:contact withPreauthToken:nil];
@@ -4014,10 +4028,11 @@ static NSRegularExpression* fastTokenRemovalRegex;
     MLAssert([msg.accountID isEqual:self.accountID], @"Can not retract message from one account on another account!", (@{@"self.accountID": self.accountID, @"msg": msg}));
 #ifndef DISABLE_OMEMO
     //VELO: verso la Velo PQ il richiamo viaggia DENTRO la busta cifrata (quello in chiaro la Velo Android lo ignora)
-    if(!msg.isMuc && [self.omemo veloPQHasDevicesFor:msg.buddyName])
+    BOOL veloPQGroup = msg.isMuc && [kMucTypeGroup isEqualToString:msg.mucType] && msg.stanzaId != nil && [self.omemo veloPQMucUsesPQ:msg.buddyName];
+    if(veloPQGroup || (!msg.isMuc && [self.omemo veloPQHasDevicesFor:msg.buddyName]))
     {
-        XMPPMessage* pqNode = [[XMPPMessage alloc] initWithType:kMessageChatType to:msg.buddyName];
-        NSString* safeId = [[[[msg.messageId stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
+        XMPPMessage* pqNode = [[XMPPMessage alloc] initWithType:(veloPQGroup ? kMessageGroupChatType : kMessageChatType) to:msg.buddyName];
+        NSString* safeId = [[[[(veloPQGroup ? msg.stanzaId : msg.messageId) stringByReplacingOccurrencesOfString:@"&" withString:@"&amp;"]
                               stringByReplacingOccurrencesOfString:@"<" withString:@"&lt;"]
                              stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"]
                             stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
@@ -4025,7 +4040,9 @@ static NSRegularExpression* fastTokenRemovalRegex;
             [NSString stringWithFormat:@"<retract xmlns=\"urn:xmpp:message-retract:1\" id=\"%@\"/>", safeId],
             @"<fallback xmlns=\"urn:xmpp:fallback:0\" for=\"urn:xmpp:message-retract:1\"/>",
         ];
-        int r = [self.omemo veloPQEncryptMessage:pqNode withMessage:@"This message has been retracted by the sender." extraXML:extra toContact:msg.buddyName];
+        int r = veloPQGroup
+            ? [self.omemo veloPQEncryptMessage:pqNode withMessage:@"This message has been retracted by the sender." extraXML:extra toMuc:msg.buddyName]
+            : [self.omemo veloPQEncryptMessage:pqNode withMessage:@"This message has been retracted by the sender." extraXML:extra toContact:msg.buddyName];
         if(r == 2)
         {
             DDLogWarn(@"VELO PQ: retraction of %@ NOT sent (PQ keys not ready)", msg.messageId);
@@ -4221,6 +4238,9 @@ static NSRegularExpression* fastTokenRemovalRegex;
         [veloExtra addObject:veloStory];
     if(encrypt && !contact.isMuc)
         veloPQResult = [self.omemo veloPQEncryptMessage:messageNode withMessage:message extraXML:veloExtra toContact:contact.contactJid];
+    //VELO PQ: gruppi privati come la Velo Android (busta indirizzata al gruppo, chiavi per ogni membro)
+    else if(encrypt && contact.isMuc && [contact.mucType isEqualToString:kMucTypeGroup])
+        veloPQResult = [self.omemo veloPQEncryptMessage:messageNode withMessage:message extraXML:veloExtra toMuc:contact.contactJid];
     if(veloPQResult == 2)
     {
         DDLogWarn(@"VELO PQ: message %@ to %@ NOT sent (PQ keys not ready)", messageId, contact.contactJid);
@@ -4293,7 +4313,8 @@ static NSRegularExpression* fastTokenRemovalRegex;
     //VELO: reazioni e voti dei sondaggi partono SOLO dentro la busta PQ, come la Velo Android (VeloReactionGuard):
     //in chiaro o con l'OMEMO vecchio la lista delle reazioni viaggerebbe fuori dalla cifratura
 #ifndef DISABLE_OMEMO
-    if(message.isMuc || ![self.omemo veloPQHasDevicesFor:message.buddyName])
+    BOOL veloPQGroup = message.isMuc && [kMucTypeGroup isEqualToString:message.mucType] && message.stanzaId != nil && [self.omemo veloPQMucUsesPQ:message.buddyName];
+    if(message.isMuc ? !veloPQGroup : ![self.omemo veloPQHasDevicesFor:message.buddyName])
     {
         DDLogWarn(@"VELO: refusing to send reactions outside PQ (muc=%@)", bool2str(message.isMuc));
         return;
@@ -4305,7 +4326,7 @@ static NSRegularExpression* fastTokenRemovalRegex;
                      stringByReplacingOccurrencesOfString:@">" withString:@"&gt;"]
                     stringByReplacingOccurrencesOfString:@"\"" withString:@"&quot;"];
         };
-        NSMutableString* reactionsXML = [NSMutableString stringWithFormat:@"<reactions xmlns=\"urn:xmpp:reactions:0\" id=\"%@\">", esc(message.messageId)];
+        NSMutableString* reactionsXML = [NSMutableString stringWithFormat:@"<reactions xmlns=\"urn:xmpp:reactions:0\" id=\"%@\">", esc(veloPQGroup ? message.stanzaId : message.messageId)];
         for(NSString* reaction in reactions)
             [reactionsXML appendFormat:@"<reaction>%@</reaction>", esc(reaction)];
         [reactionsXML appendString:@"</reactions>"];
@@ -4314,8 +4335,10 @@ static NSRegularExpression* fastTokenRemovalRegex;
             @"<fallback xmlns=\"urn:xmpp:fallback:0\" for=\"urn:xmpp:reactions:0\"><body xmlns=\"urn:xmpp:fallback:0\"/></fallback>",
         ];
         NSString* fallbackBody = reactions.count > 0 ? [[reactions array] componentsJoinedByString:@" "] : nil;
-        XMPPMessage* pqNode = [[XMPPMessage alloc] initWithType:kMessageChatType to:message.buddyName];
-        int r = [self.omemo veloPQEncryptMessage:pqNode withMessage:fallbackBody extraXML:extra toContact:message.buddyName];
+        XMPPMessage* pqNode = [[XMPPMessage alloc] initWithType:(veloPQGroup ? kMessageGroupChatType : kMessageChatType) to:message.buddyName];
+        int r = veloPQGroup
+            ? [self.omemo veloPQEncryptMessage:pqNode withMessage:fallbackBody extraXML:extra toMuc:message.buddyName]
+            : [self.omemo veloPQEncryptMessage:pqNode withMessage:fallbackBody extraXML:extra toContact:message.buddyName];
         if(r != 1)
         {
             DDLogWarn(@"VELO PQ: reactions for %@ NOT sent (result %d)", message.messageId, r);

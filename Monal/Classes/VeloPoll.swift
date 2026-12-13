@@ -76,6 +76,15 @@ struct VeloPollData: Equatable {
         return -1
     }
 
+    /// Si vota (cioe' si reagisce) solo dove le reazioni viaggiano nella busta PQ: chat singola con la Velo PQ
+    /// o gruppo privato con membri Velo PQ (nei gruppi serve l'id del messaggio dato dal gruppo).
+    static func canVote(in contact: MLContact, account: xmpp, stanzaId: String?) -> Bool {
+        if contact.isMuc {
+            return contact.mucType == kMucTypeGroup && stanzaId != nil && account.omemo.veloPQMucUsesPQ(contact.contactJid)
+        }
+        return account.omemo.veloPQHasDevices(for: contact.contactJid)
+    }
+
     static func percent(_ votes: Int, _ total: Int) -> Int {
         total <= 0 ? 0 : Int((Double(votes) * 100 / Double(total)).rounded())
     }

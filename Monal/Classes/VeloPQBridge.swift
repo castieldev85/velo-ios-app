@@ -117,6 +117,24 @@ import VeloPQ
         }
     }
 
+    /// VELO: gruppo privato come la Velo Android: la busta e' indirizzata al gruppo (<to> = JID del gruppo),
+    /// le chiavi vanno a ogni dispositivo PQ di ogni membro (indirizzo vero) e ai nostri altri dispositivi.
+    @objc public func encryptedNode(body: String?, extraXML: [String], toRoom room: String, members: [String], ownJid: String) -> MLXMLNode? {
+        var recipients: [String: [UInt32]] = [:]
+        for member in members where member.lowercased() != ownJid.lowercased() {
+            recipients[member.lowercased()] = (deviceList(forJid: member) ?? []).map { $0.uint32Value }
+        }
+        recipients[ownJid.lowercased()] = (deviceList(forJid: ownJid) ?? []).map { $0.uint32Value }
+        do {
+            let enc = try engine.encrypt(body: body, extraContentXML: extraXML, to: room, recipients: recipients)
+            DDLogInfo("VELO PQ: messaggio di gruppo cifrato per \(enc.remoteKeys) dispositivi (\(members.count) membri)")
+            return VeloPQXML.toNode(enc.xml)
+        } catch {
+            DDLogError("VELO PQ: cifratura verso il gruppo fallita: \(error)")
+            return nil
+        }
+    }
+
     /// Risultato: "body" (String, può mancare), "error" (String), "prekey" (Bool), "elements" ([String]).
     @objc public func decrypt(encryptedXML: String, senderJid: String, expectedTo: String,
                               stanzaTime: Date?) -> [String: Any] {

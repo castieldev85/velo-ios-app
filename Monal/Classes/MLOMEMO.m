@@ -1935,6 +1935,105 @@ $$
     return 1;
 }
 
+//VELO PQ: i membri di un gruppo (indirizzi veri), senza di noi
+-(NSArray<NSString*>*) veloPQMucMembers:(NSString*) room
+{
+    NSMutableSet<NSString*>* members = [NSMutableSet new];
+    for(NSDictionary* participant in [[DataLayer sharedInstance] getMembersAndParticipantsOfMuc:room forAccountID:self.account.accountID])
+    {
+        NSString* jid = participant[@"participant_jid"] ?: participant[@"member_jid"];
+        if(jid != nil)
+            [members addObject:jid];
+    }
+    [members removeObject:self.account.connectionProperties.identity.jid];
+    return [members allObjects];
+}
+
+//VELO PQ: un gruppo si cifra in PQ (come la Velo Android) appena almeno un membro ha la Velo PQ
+-(BOOL) veloPQMucUsesPQ:(NSString*) room
+{
+    if(self.veloPQ == nil)
+        return NO;
+    for(NSString* member in [self veloPQMucMembers:room])
+        if([self veloPQHasDevicesFor:member])
+            return YES;
+    return NO;
+}
+
+//VELO PQ: messaggio per un gruppo privato. 1 = cifrato, 0 = nessun membro con la Velo PQ (si usa l'OMEMO di Monal),
+//2 = non inviare (chiavi non ancora pronte)
+-(int) veloPQEncryptMessage:(XMPPMessage*) messageNode withMessage:(NSString* _Nullable) message extraXML:(NSArray<NSString*>* _Nullable) extraXML toMuc:(NSString*) room
+{
+    if(self.veloPQ == nil)
+        return 0;
+    NSArray<NSString*>* members = [self veloPQMucMembers:room];
+    BOOL anyPQ = NO;
+    BOOL anyUnknown = NO;
+    for(NSString* member in members)
+    {
+        NSArray<NSNumber*>* devices = [self.veloPQ deviceListForJid:member];
+        if(devices == nil)
+        {
+            anyUnknown = YES;
+            [self veloPQFetchDevicelistOf:member];
+            continue;
+        }
+        if(devices.count > 0)
+            anyPQ = YES;
+        for(NSNumber* rid in devices)
+            if(![self.veloPQ hasSessionWithJid:member deviceId:rid.unsignedIntValue])
+                [self veloPQFetchBundleFrom:member andDevice:rid];
+    }
+    if(!anyPQ)
+    {
+        if(anyUnknown)
+        {
+            [self postOMEMOMessageForUser:room withMessage:@"Velo: sto cercando le chiavi post-quantistiche dei membri del gruppo, rimanda il messaggio tra qualche secondo."];
+            return 2;
+        }
+        return 0;
+    }
+    MLXMLNode* encrypted = [self.veloPQ encryptedNodeWithBody:message extraXML:(extraXML ?: @[]) toRoom:room members:members ownJid:self.account.connectionProperties.identity.jid];
+    if(encrypted == nil)
+    {
+        [self postOMEMOMessageForUser:room withMessage:@"Velo: messaggio NON inviato, le chiavi post-quantistiche dei membri non sono ancora pronte. Riprova tra qualche secondo."];
+        return 2;
+    }
+    if(message)
+        [messageNode setBody:@"[This message is OMEMO encrypted]"];
+    else
+        [messageNode setStoreHint];
+    [messageNode addChildNode:encrypted];
+    return 1;
+}
+
+//VELO PQ: un nostro messaggio PQ che il gruppo ci rimanda (cifrato dal nostro stesso dispositivo)
+-(BOOL) veloPQIsFromOwnDevice:(XMPPMessage*) messageNode
+{
+    if(self.veloPQ == nil)
+        return NO;
+    NSNumber* sid = [messageNode findFirst:@"{urn:velo:omemo-pq:1}encrypted/header@sid|uint"];
+    return sid != nil && sid.unsignedIntValue == self.veloPQ.deviceId;
+}
+
+//VELO PQ: messaggio di gruppo: mittente = indirizzo vero del membro, busta indirizzata al gruppo (come MessageParser della Android)
+-(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode fromMucParticipant:(NSString*) participantJid
+{
+    if(self.veloPQ == nil)
+        return @{@"error": @"Velo PQ non attivo"};
+    NSString* room = messageNode.fromUser;
+    NSDate* stamp = [messageNode findFirst:@"{urn:xmpp:delay}delay@stamp|datetime"];
+    MLXMLNode* encrypted = [messageNode findFirst:@"{urn:velo:omemo-pq:1}encrypted"];
+    if(encrypted == nil)
+        return nil;
+    NSDictionary* result = [self.veloPQ decryptWithEncryptedXML:encrypted.XMLString senderJid:participantJid expectedTo:room stanzaTime:stamp];
+    if([result[@"prekey"] boolValue] || self.veloPQ.needsRepublish)
+        [self veloPQPublishBundle];
+    if([self.veloPQ deviceListForJid:participantJid] == nil)
+        [self veloPQFetchDevicelistOf:participantJid];
+    return result;
+}
+
 -(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode
 {
     if(self.veloPQ == nil)

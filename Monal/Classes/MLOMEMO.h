@@ -44,6 +44,12 @@ NS_ASSUME_NONNULL_BEGIN
 -(NSString* _Nullable) veloOwnHybridFingerprint NS_SWIFT_NAME(veloOwnHybridFingerprint());
 -(NSArray<NSDictionary*>*) veloPeerHybridFingerprintsFor:(NSString*) jid NS_SWIFT_NAME(veloPeerHybridFingerprints(for:));
 -(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode;
+//VELO PQ: gruppi privati (come la Velo Android)
+-(NSArray<NSString*>*) veloPQMucMembers:(NSString*) room;
+-(BOOL) veloPQMucUsesPQ:(NSString*) room;
+-(int) veloPQEncryptMessage:(XMPPMessage*) messageNode withMessage:(NSString* _Nullable) message extraXML:(NSArray<NSString*>* _Nullable) extraXML toMuc:(NSString*) room;
+-(BOOL) veloPQIsFromOwnDevice:(XMPPMessage*) messageNode;
+-(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode fromMucParticipant:(NSString*) participantJid;
 -(void) veloPQFetchDevicelistOf:(NSString*) jid;
 
 -(NSSet<NSNumber*>*) knownDevicesForAddressName:(NSString*) addressName;

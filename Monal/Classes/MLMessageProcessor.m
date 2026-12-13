@@ -439,19 +439,26 @@ static NSMutableDictionary* _typingNotifications;
     
     NSString* decrypted;
     BOOL veloIsStory = NO;
+    BOOL veloPQOwnReflection = NO;
     //VELO PQ: messaggi OMEMO2 post-quantistici della Velo Android (urn:velo:omemo-pq:1)
     if([messageNode check:@"{urn:velo:omemo-pq:1}encrypted/header"])
     {
-        if(possiblyUnknownContact.isMuc)
+        //VELO PQ: gruppi privati come la Velo Android: mittente = indirizzo vero del membro, busta indirizzata al gruppo
+        if(possiblyUnknownContact.isMuc && !inbound && [account.omemo veloPQIsFromOwnDevice:messageNode])
         {
-            DDLogWarn(@"VELO PQ: groupchat PQ messages not supported yet, ignoring");
+            DDLogInfo(@"VELO PQ: own groupchat message reflected by the room");
+            veloPQOwnReflection = YES;
+        }
+        else if(possiblyUnknownContact.isMuc && participantJid == nil)
+        {
+            DDLogWarn(@"VELO PQ: groupchat PQ message without the sender's real jid (anonymous room?), ignoring");
             return nil;
         }
-        if(isMLhistory)
+        else if(isMLhistory)
             decrypted = @"Messaggio cifrato post-quantistico non piu' leggibile";
         else
         {
-            NSDictionary* veloPQ = [account.omemo veloPQDecryptMessage:messageNode];
+            NSDictionary* veloPQ = possiblyUnknownContact.isMuc ? [account.omemo veloPQDecryptMessage:messageNode fromMucParticipant:participantJid] : [account.omemo veloPQDecryptMessage:messageNode];
             //VELO: comandi e regole dentro la busta cifrata, come li manda la Velo Android
             NSDictionary* veloRetract = nil;
             NSDictionary* veloPurge = nil;
@@ -478,6 +485,12 @@ static NSMutableDictionary* _typingNotifications;
                     veloWipe = extra[@"attrs"];
                 else if([name isEqualToString:@"reactions"] && [ns isEqualToString:@"urn:xmpp:reactions:0"])
                     veloReactions = extra;
+            }
+            if(possiblyUnknownContact.isMuc)
+            {
+                //comandi che valgono solo nelle chat singole
+                veloWipe = nil;
+                veloPurge = nil;
             }
             if(veloWipe != nil)
             {
@@ -543,8 +556,9 @@ static NSMutableDictionary* _typingNotifications;
                     NSDate* reactionDate = [messageNode findFirst:@"{urn:xmpp:delay}delay@stamp|datetime"];
                     if(reactionDate == nil)
                         reactionDate = [NSDate date];
-                    [[DataLayer sharedInstance] setReactions:reactions fromJid:messageNode.fromUser orOccupantId:nil forHistoryId:historyId withDate:reactionDate andActualFrom:nil];
-                    MLContact* reactingContact = [MLContact createContactFromJid:messageNode.fromUser andAccountID:account.accountID];
+                    NSString* reactingJid = possiblyUnknownContact.isMuc ? participantJid : messageNode.fromUser;
+                    [[DataLayer sharedInstance] setReactions:reactions fromJid:reactingJid orOccupantId:nil forHistoryId:historyId withDate:reactionDate andActualFrom:nil];
+                    MLContact* reactingContact = [MLContact createContactFromJid:reactingJid andAccountID:account.accountID];
                     NSArray<MLReactionsEntry*>* allReactions = [[DataLayer sharedInstance] getReactionsForHistoryId:historyId];
                     MLReactionsEntry* changedReactions = nil;
                     for(MLReactionsEntry* entry in allReactions)
@@ -668,7 +682,7 @@ static NSMutableDictionary* _typingNotifications;
     }
     
     //ignore encrypted messages coming from our own device id (most probably a muc reflection)
-    BOOL sentByOwnOmemoDevice = NO;
+    BOOL sentByOwnOmemoDevice = veloPQOwnReflection;
 #ifndef DISABLE_OMEMO
     if([messageNode check:@"{eu.siacs.conversations.axolotl}encrypted/header@sid|uint"])
         sentByOwnOmemoDevice = ((NSNumber*)[messageNode findFirst:@"{eu.siacs.conversations.axolotl}encrypted/header@sid|uint"]).unsignedIntValue == [account.omemo getDeviceId].unsignedIntValue;
