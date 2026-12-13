@@ -146,7 +146,7 @@ enum VeloFriendInviteLink {
     /// Il link da mandare, o nil se mancano i dati del server (non collegati).
     static func link(account: xmpp, token: String) -> String? {
         let domain = account.connectionProperties.identity.domain.lowercased()
-        let onion = account.connectionProperties.server.connectServer().lowercased()
+        let onion = kVeloOnionHost.lowercased()
         guard onion.hasSuffix(".onion"),
               let cert = account.veloServerCertificate(), let pin = pin(certificate: cert),
               let user = HelperTools.splitJid(account.connectionProperties.identity.jid)["node"] else { return nil }
