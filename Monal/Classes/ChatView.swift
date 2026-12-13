@@ -138,6 +138,9 @@ struct ChatView: View {
     //VELO: sondaggi (nuovo sondaggio dal menu dell'orologio, voto dal menu del messaggio)
     @State private var veloPollComposer = false
     @State private var veloPollVote: VeloPollVoteItem?
+    //VELO: dettatura e trascrizione sul telefono
+    @State private var veloDictation = false
+    @State private var veloTranscript: VeloTranscriptItem?
 
     init(contact: ObservableKVOWrapper<MLContact>) {
         _contact = StateObject(wrappedValue:contact)
@@ -146,7 +149,7 @@ struct ChatView: View {
     }
 
     enum MessageAction: MessageMenuAction {
-        case copy, edit, retract, moderate, delete, resend, openOnce, vote
+        case copy, edit, retract, moderate, delete, resend, openOnce, vote, transcribe
 
         func title() -> String {
             switch self {
@@ -166,6 +169,8 @@ struct ChatView: View {
                     "Apri (una volta)"
                 case .vote:
                     "Vota"
+                case .transcribe:
+                    "Trascrivi"
             }
         }
 
@@ -189,6 +194,8 @@ struct ChatView: View {
                     Image(systemName: "eye")
                 case .vote:
                     Image(systemName: "chart.bar")
+                case .transcribe:
+                    Image(systemName: "text.bubble")
             }
         }
 
@@ -210,6 +217,10 @@ struct ChatView: View {
             //VELO: sondaggio (come la Velo Android): si vota con la reazione del proprio numero, solo dentro la busta PQ
             if VeloPoll.parse(mlMessage.messageText) != nil && VeloPoll.canVote(in: contact, account: account, stanzaId: mlMessage.stanzaId) {
                 availableActions.append(.vote)
+            }
+            //VELO: trascrizione del messaggio vocale, tutta sul telefono (come VeloTranscriber della Android)
+            if mlMessage.messageType == kMessageTypeFiletransfer, let info = mlMessage.fileInfo, info.isAudio, info.downloadState == .complete, info.fileURL != nil {
+                availableActions.append(.transcribe)
             }
             if message.hasText {
                 availableActions.append(.copy)
@@ -654,6 +665,10 @@ struct ChatView: View {
                     self.account.retractMessage(mlMessage)
                 case .moderate:
                     messageToModerate = mlMessage
+                case .transcribe:
+                    if let url = mlMessage.fileInfo?.fileURL {
+                        veloTranscript = VeloTranscriptItem(file: url)
+                    }
                 case .vote:
                     if let poll = VeloPoll.parse(mlMessage.messageText) {
                         veloPollVote = VeloPollVoteItem(id: mlMessage.messageDBId, message: mlMessage, poll: poll)
@@ -824,6 +839,15 @@ struct ChatView: View {
         .sheet(item: $veloPollVote) { item in
             VeloPollVoteSheet(item: item, account: account)
         }
+        .sheet(isPresented: $veloDictation) {
+            VeloDictationSheet { text in
+                guard let newMLMessage = MLXMPPManager.sharedInstance().sendMessageAndAddToHistory(message: text, havingType: kMessageTypeText, toContact: self.contact.obj, isEncrypted: self.contact.isEncrypted, uploadInfo: nil) else { return }
+                messages.append(ChatViewMessage(newMLMessage))
+            }
+        }
+        .sheet(item: $veloTranscript) { item in
+            VeloTranscriptSheet(item: item)
+        }
         .sheet(item: $selectedContactForContactDetails) { selectedContact in
             AnyView(AddTopLevelNavigation(withDelegate:nil, to:ContactDetails(delegate:nil, contact:selectedContact)))
         }
@@ -976,8 +1000,13 @@ struct ChatView: View {
                             }
                         }
                         //VELO: sondaggio come la Velo Android (si vota con le reazioni, che viaggiano solo nella busta PQ)
-                        if account.omemo.veloPQHasDevices(for: contact.obj.contactJid) {
-                            Section("Invia") {
+                        Section("Invia") {
+                            Button {
+                                veloDictation = true
+                            } label: {
+                                Label("Dettatura", systemImage: "mic")
+                            }
+                            if account.omemo.veloPQHasDevices(for: contact.obj.contactJid) {
                                 Button {
                                     veloPollComposer = true
                                 } label: {
@@ -1020,13 +1049,24 @@ struct ChatView: View {
                 }
 
                 //VELO: sondaggio nei gruppi privati con membri Velo PQ (nelle chat singole sta nel menu dell'orologio)
-                if contact.isMuc && contact.mucType == kMucTypeGroup && account.omemo.veloPQMucUsesPQ(contact.obj.contactJid) {
-                    Button {
-                        veloPollComposer = true
+                if contact.isMuc && contact.mucType == kMucTypeGroup {
+                    Menu {
+                        Button {
+                            veloDictation = true
+                        } label: {
+                            Label("Dettatura", systemImage: "mic")
+                        }
+                        if account.omemo.veloPQMucUsesPQ(contact.obj.contactJid) {
+                            Button {
+                                veloPollComposer = true
+                            } label: {
+                                Label("Sondaggio", systemImage: "chart.bar")
+                            }
+                        }
                     } label: {
-                        Image(systemName: "chart.bar").foregroundColor(veloPalette.onBar.color)
+                        Image(systemName: "plus.circle").foregroundColor(veloPalette.onBar.color)
                     }
-                    .accessibilityLabel("Sondaggio")
+                    .accessibilityLabel("Invia altro")
                 }
 
                 if ownRole == kMucRoleVisitor {

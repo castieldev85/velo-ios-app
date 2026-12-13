@@ -85,6 +85,8 @@
 	<string>Velo uses your location when you send a location message in a conversation.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Velo uses your location when you send a location message in a conversation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Velo turns your voice into text for dictation and voice message transcripts, only on this phone: the audio never leaves it.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Velo uses the microphone to transmit your voice in audio messages or calls.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
