@@ -102,6 +102,9 @@ typedef void (^view_queue_block_t)(PMKResolver _Nonnull);
 }
 @property (atomic, strong) NSMutableArray* unpinnedContacts;
 @property (atomic, strong) NSMutableArray* pinnedContacts;
+//VELO: numeri delle schede sopra la lista (non lette su "Tutte", chat da sconosciuti su "Richieste")
+@property (atomic, assign) NSInteger veloUnread;
+@property (atomic, assign) NSInteger veloRequests;
 @end
 
 @implementation SizeClassWrapper
@@ -309,7 +312,8 @@ static BOOL _dnssecWarningDisplayed;
     }
     
     //replace the image
-    UIImage* image = [[UIImage systemImageNamed:@"person.2.fill"] imageWithTintColor:UIColor.tintColor];
+    //VELO: i contatti stanno nella barra in basso; qui la matita "nuova chat" come su Telegram
+    UIImage* image = [[UIImage systemImageNamed:@"square.and.pencil"] imageWithTintColor:UIColor.tintColor];
     BOOL hasContactRequests = [[DataLayer sharedInstance] allContactRequests].count > 0;
     ((UIImageView*)self.composeButton.customView).image = hasContactRequests ? [HelperTools imageWithNotificationBadgeForImage:image] : image;
     
@@ -370,7 +374,12 @@ static BOOL _dnssecWarningDisplayed;
     self.splitViewController.primaryBackgroundStyle = UISplitViewControllerBackgroundStyleSidebar;
 #endif
     self.settingsButton.image = [UIImage systemImageNamed:@"gearshape.fill"];
+    //VELO: le impostazioni stanno nella barra in basso (come la Velo Android)
+    self.settingsButton.hidden = YES;
     [self configureComposeButton];
+    //VELO: l'ultima chat non deve finire dietro la barra in basso
+    self.chatListTable.contentInset = UIEdgeInsetsMake(0, 0, VeloHome.barRoom, 0);
+    self.chatListTable.verticalScrollIndicatorInsets = UIEdgeInsetsMake(0, 0, VeloHome.barRoom, 0);
 
     self.spinnerButton.customView = self.spinner;
     self.spinnerButton.isAccessibilityElement = YES;
@@ -432,6 +441,26 @@ static BOOL _dnssecWarningDisplayed;
             newUnpinnedContacts = [NSMutableArray new];
         if(!newPinnedContacts)
             newPinnedContacts = [NSMutableArray new];
+
+        //VELO: schede sopra la lista (Tutte/Non lette/Diretti/Canali/Richieste), come filterByMainFilter della Android
+        NSInteger veloUnread = 0;
+        NSInteger veloRequests = 0;
+        for(MLContact* c in [newPinnedContacts arrayByAddingObjectsFromArray:newUnpinnedContacts])
+        {
+            if([VeloHome isRequest:c])
+                veloRequests++;
+            else
+                veloUnread += c.unreadCount;
+        }
+        NSInteger veloFilter = VeloHome.filter;
+        NSPredicate* veloKeep = [NSPredicate predicateWithBlock:^BOOL(MLContact* c, NSDictionary* bindings) {
+            return [VeloHome keep:c filter:veloFilter];
+        }];
+        newPinnedContacts = [[newPinnedContacts filteredArrayUsingPredicate:veloKeep] mutableCopy];
+        newUnpinnedContacts = [[newUnpinnedContacts filteredArrayUsingPredicate:veloKeep] mutableCopy];
+        self.veloUnread = veloUnread;
+        self.veloRequests = veloRequests;
+        [VeloHome updateBadgesWithUnread:veloUnread contactRequests:(NSInteger)[[DataLayer sharedInstance] allContactRequests].count];
 
         int unpinnedCntDiff = (int)unpinnedConCntBefore - (int)newUnpinnedContacts.count;
         int pinnedCntDiff = (int)pinnedConCntBefore - (int)newPinnedContacts.count;
@@ -657,12 +686,15 @@ static BOOL _dnssecWarningDisplayed;
 {
     DDLogDebug(@"active chats view will disappear");
     [super viewWillDisappear:animated];
+    //VELO: sopra la lista si apre altro (la chat, nella vista compatta): la barra in basso sparisce
+    [VeloHome hideBar];
 }
 
 -(void) veloThemeChanged
 {
     self.chatListTable.backgroundColor = [VeloTheme pageColor];
     [self.chatListTable reloadData];
+    [VeloHome restyleBar];
 }
 
 //VELO: con la notte automatica il tema segue il telefono anche ad app aperta
@@ -682,6 +714,57 @@ static BOOL _dnssecWarningDisplayed;
     [VeloStoriesUI attachHeaderTo:self.chatListTable parent:self];
     //VELO: titolo "Velo" con la pillola di Tor, come la home della Android
     [VeloTorUI attachHomeTitleTo:self];
+    //VELO: barra in basso come la Velo Android (Chat, Contatti, Impostazioni, Profilo)
+    __weak ActiveChatsViewController* weakSelf = self;
+    [VeloHome showBarOn:self chats:^{
+        UITableView* table = weakSelf.chatListTable;
+        [table setContentOffset:CGPointMake(0, -table.adjustedContentInset.top) animated:YES];
+    } contacts:^{
+        [weakSelf showContacts];
+    } settings:^{
+        [weakSelf showSettings];
+    } profile:^{
+        [weakSelf veloShowProfile];
+    }];
+}
+
+//VELO: la scheda Profilo della barra: il proprio profilo; con piu' account prima si sceglie quale
+-(void) veloShowProfile
+{
+    NSArray<xmpp*>* accounts = [[MLXMPPManager sharedInstance].connectedXMPP copy];
+    if(accounts.count == 0)
+    {
+        [self showSettings];
+        return;
+    }
+    if(accounts.count == 1)
+    {
+        [self veloShowProfileOf:accounts.firstObject];
+        return;
+    }
+    UIAlertController* sheet = [UIAlertController alertControllerWithTitle:@"Scegli il profilo" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for(xmpp* account in accounts)
+        [sheet addAction:[UIAlertAction actionWithTitle:[HelperTools veloShortJid:account.connectionProperties.identity.jid] style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+            [self veloShowProfileOf:account];
+        }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Annulla" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = self.view;
+    sheet.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2, self.view.bounds.size.height - 40, 1, 1);
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+-(void) veloShowProfileOf:(xmpp*) account
+{
+    MLContact* me = [MLContact createContactFromJid:account.connectionProperties.identity.jid andAccountID:account.accountID];
+    appendToViewQueue((^(PMKResolver resolve) {
+        UIViewController* details = [[SwiftuiInterface new] makeContactDetails:me];
+        details.ml_disposeCallback = ^{
+            [self sheetDismissed];
+        };
+        [self dismissCompleteViewChainWithAnimation:NO andCompletion:^{
+            [self presentViewController:details animated:YES completion:^{resolve(nil);}];
+        }];
+    }));
 }
 
 -(void) sheetDismissed
@@ -1258,6 +1341,23 @@ static BOOL _dnssecWarningDisplayed;
 
 #pragma mark - tableview delegate
 
+//VELO: le schede sopra le chat (intestazione fissa della prima sezione)
+-(UIView*) tableView:(UITableView*) tableView viewForHeaderInSection:(NSInteger) section
+{
+    if(section != pinnedChats)
+        return nil;
+    __weak ActiveChatsViewController* weakSelf = self;
+    return [VeloHome makeTabsWithCurrent:VeloHome.filter unread:self.veloUnread requests:self.veloRequests pick:^(NSInteger filter) {
+        VeloHome.filter = filter;
+        [weakSelf refreshDisplay];
+    }];
+}
+
+-(CGFloat) tableView:(UITableView*) tableView heightForHeaderInSection:(NSInteger) section
+{
+    return section == pinnedChats ? VeloHome.tabsHeight : 0;
+}
+
 -(CGFloat) tableView:(UITableView*) tableView heightForRowAtIndexPath:(NSIndexPath*) indexPath
 {
     return 60.0f;
@@ -1462,7 +1562,8 @@ static BOOL _dnssecWarningDisplayed;
 
 -(BOOL) emptyDataSetShouldDisplay:(UIScrollView*) scrollView
 {
-    BOOL toreturn = (self.unpinnedContacts.count == 0 && self.pinnedContacts.count == 0) ? YES : NO;
+    //VELO: con una scheda filtrata vuota resta la lista vuota sotto le schede (il riquadro coprirebbe le schede)
+    BOOL toreturn = (self.unpinnedContacts.count == 0 && self.pinnedContacts.count == 0 && VeloHome.filter == VeloHome.all) ? YES : NO;
     if(toreturn)
     {
         // A little trick for removing the cell separators
