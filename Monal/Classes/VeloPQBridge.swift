@@ -570,6 +570,22 @@ enum VeloPQXML {
 
     @objc(wipeIssued:isForAccount:) public static func wipeIssued(_ issued: Int64, isForAccount account: NSNumber) -> Bool {
         let added = (HelperTools.defaultsDB().object(forKey: "veloAccountAdded.\(account.stringValue)") as? NSNumber)?.int64Value ?? 0
-        return added == 0 || issued >= added
+        //come la Android (W1): se non sappiamo quando l'account e' arrivato qui, nessun comando vale
+        return added != 0 && issued >= added
+    }
+
+    /// Solo le cifre esadecimali, minuscole, per confrontare le impronte.
+    private static func normalizeFingerprint(_ fp: String?) -> String? {
+        guard let fp else { return nil }
+        let hex = fp.lowercased().filter { "0123456789abcdef".contains($0) }
+        return hex.isEmpty ? nil : hex
+    }
+
+    /// Come RemoteWipe.isFromPinnedAdminKey della Android: la chiave admin e' nell'app, non appresa dal server.
+    /// Nessuna impronta fissata = la cancellazione a distanza non vale mai.
+    @objc(isPinnedAdminKey:) public static func isPinnedAdminKey(_ fingerprint: String?) -> Bool {
+        let pinned = Set(kVeloAdminOmemo.split(separator: ",").compactMap { normalizeFingerprint(String($0)) })
+        guard !pinned.isEmpty, let fp = normalizeFingerprint(fingerprint) else { return false }
+        return pinned.contains(fp)
     }
 }

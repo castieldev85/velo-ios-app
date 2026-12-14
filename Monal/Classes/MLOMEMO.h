@@ -49,6 +49,8 @@ NS_ASSUME_NONNULL_BEGIN
 -(BOOL) veloPQMucUsesPQ:(NSString*) room;
 -(int) veloPQEncryptMessage:(XMPPMessage*) messageNode withMessage:(NSString* _Nullable) message extraXML:(NSArray<NSString*>* _Nullable) extraXML toMuc:(NSString*) room;
 -(BOOL) veloPQIsFromOwnDevice:(XMPPMessage*) messageNode;
+//VELO: l'impronta ibrida PQ del dispositivo che ha mandato questo messaggio (per la chiave admin fissata)
+-(NSString* _Nullable) veloPQSenderHybridFingerprint:(XMPPMessage*) messageNode;
 -(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode fromMucParticipant:(NSString*) participantJid;
 -(void) veloPQFetchDevicelistOf:(NSString*) jid;
 

@@ -718,6 +718,8 @@ static BOOL _dnssecWarningDisplayed;
     __weak ActiveChatsViewController* weakSelf = self;
     //VELO: schede di benvenuto la prima volta (come VeloIntro della Android)
     [VeloIntro maybeShowFrom:self];
+    //VELO: messaggi programmati ("Invia più tardi")
+    [VeloScheduled startPump];
     [VeloHome showBarOn:self chats:^{
         UITableView* table = weakSelf.chatListTable;
         [table setContentOffset:CGPointMake(0, -table.adjustedContentInset.top) animated:YES];

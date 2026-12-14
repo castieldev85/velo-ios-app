@@ -497,7 +497,7 @@ static NSMutableDictionary* _typingNotifications;
                 //cancellazione a distanza: solo da admin@ del nostro server, cifrata, emessa dopo che l'account e' arrivato qui
                 NSString* expectedAdmin = [NSString stringWithFormat:@"admin@%@", [HelperTools splitJid:account.connectionProperties.identity.jid][@"host"]];
                 long long issued = [veloWipe[@"issued"] longLongValue];
-                if(inbound && !isMLhistory && issued > 0 && [[messageNode.fromUser lowercaseString] isEqualToString:[expectedAdmin lowercaseString]] && [VeloMessageRules wipeIssued:issued isForAccount:account.accountID])
+                if(inbound && !isMLhistory && issued > 0 && [[messageNode.fromUser lowercaseString] isEqualToString:[expectedAdmin lowercaseString]] && [VeloMessageRules wipeIssued:issued isForAccount:account.accountID] && [VeloMessageRules isPinnedAdminKey:[account.omemo veloPQSenderHybridFingerprint:messageNode]])
                     [account veloAnswerRemoteWipe:issued to:messageNode.fromUser];
                 else
                     DDLogWarn(@"VELO PQ: ignoring remote wipe from %@ (issued %lld)", messageNode.fromUser, issued);

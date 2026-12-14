@@ -47,6 +47,8 @@ import UIKit
     • avviso quando un contatto usa un nuovo dispositivo
     • gestione utenti per l'amministratore
     • conferme di lettura, "sta scrivendo" e ultimo accesso spenti all'inizio
+    • "Invia più tardi" per programmare un messaggio
+    • sul server pubblico: "Crea un account" e segnalazione quando blocchi qualcuno
     """
 
     private static func maybeShowWhatsNew(from vc: UIViewController) {

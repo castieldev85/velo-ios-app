@@ -330,6 +330,15 @@ struct WelcomeLogIn: View {
                                 Text("Ho un invito: incollalo")
                                     .foregroundColor(Color.accentColor)
                             }
+                            //VELO: la Velo pubblica fa entrare anche chi non conosce nessuno (come VeloSignup della Android)
+                            if VeloSignup.isPublicBuild {
+                                Button(action: {
+                                    VeloSignupFlow.start(from: nil)
+                                }) {
+                                    Text("Crea un account")
+                                        .foregroundColor(Color.accentColor)
+                                }
+                            }
                             
                             if(DataLayer.sharedInstance().enabledAccountCnts() == 0) {
                                 Button(action: {
@@ -547,7 +556,7 @@ struct WelcomeLogIn_Previews: PreviewProvider {
 }
 
 @objc class VeloInviteFlow: NSObject {
-    private static func topController(_ base: UIViewController?) -> UIViewController? {
+    static func topController(_ base: UIViewController?) -> UIViewController? {
         var top = base
         while let presented = top?.presentedViewController, !presented.isBeingDismissed {
             top = presented
@@ -555,7 +564,7 @@ struct WelcomeLogIn_Previews: PreviewProvider {
         return top
     }
 
-    private static func rootController() -> UIViewController? {
+    static func rootController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? scenes.first?.windows.first
         return window?.rootViewController
@@ -572,7 +581,7 @@ struct WelcomeLogIn_Previews: PreviewProvider {
         }
         let alert = UIAlertController(
             title: "Entrare in \(invite.name)?",
-            message: "Velo si collegherà al server privato di questo gruppo, passando da Tor.\n\nControlla con chi ti ha dato l'invito che il suo telefono mostri lo stesso codice di verifica:\n\n\(invite.shortCode)\n\nSe è diverso, non continuare.",
+            message: (invite.domain.lowercased() == VeloSignup.publicDomain ? "Velo si collegherà al server pubblico di Velo, passando da Tor." : "Velo si collegherà al server privato di questo gruppo, passando da Tor.") + "\n\nControlla con chi ti ha dato l'invito che il suo telefono mostri lo stesso codice di verifica:\n\n\(invite.shortCode)\n\nSe è diverso, non continuare.",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Annulla", style: .cancel))
         alert.addAction(UIAlertAction(title: "Entra", style: .default) { _ in
@@ -614,11 +623,15 @@ struct VeloInviteJoin: View {
     @State private var username: String
     @State private var password: String = ""
     @StateObject private var model = VeloInviteJoinModel()
+    //VELO: "Crea un account" della Velo pubblica propone nome e password (un tocco per entrare), come la Android 0.54
+    private let suggested: Bool
 
-    init(invite: VeloInvite, close: @escaping (Bool) -> Void) {
+    init(invite: VeloInvite, suggest: Bool = false, close: @escaping (Bool) -> Void) {
         self.invite = invite
         self.close = close
-        self._username = State(wrappedValue: invite.user ?? "")
+        self.suggested = suggest
+        self._username = State(wrappedValue: invite.user ?? (suggest ? VeloSignup.suggestUser() : ""))
+        self._password = State(wrappedValue: suggest ? VeloAdminView.newPassword() : "")
     }
 
     /// Un invito personale vale solo per quel nome: il server rifiuta gli altri (Android 0.43.1)
@@ -733,9 +746,25 @@ struct VeloInviteJoin: View {
                     .autocorrectionDisabled()
                     .disabled(nameLocked || model.working)
                     .foregroundColor(nameLocked ? .secondary : .primary)
-                SecureField("Password", text: $password)
-                    .disabled(model.working)
-                    .onSubmit(submit)
+                if suggested {
+                    TextField("Password", text: $password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.body.monospaced())
+                        .disabled(model.working)
+                        .onSubmit(submit)
+                    Button("Copia la password") { UIPasteboard.general.string = password }
+                } else {
+                    SecureField("Password", text: $password)
+                        .disabled(model.working)
+                        .onSubmit(submit)
+                }
+            }
+            if suggested {
+                Section {
+                    Text("Velo ha scelto per te un nome e una password: puoi cambiarli. Copia la password e conservala in un posto sicuro: serve per entrare da un altro telefono.")
+                        .font(.footnote).foregroundColor(.secondary)
+                }
             }
             if let message = model.errorMessage {
                 Section { Text(message).foregroundColor(.red) }

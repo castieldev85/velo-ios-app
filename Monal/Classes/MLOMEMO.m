@@ -2024,6 +2024,16 @@ $$
     return sid != nil && sid.unsignedIntValue == self.veloPQ.deviceId;
 }
 
+-(NSString* _Nullable) veloPQSenderHybridFingerprint:(XMPPMessage*) messageNode
+{
+    if(self.veloPQ == nil)
+        return nil;
+    NSNumber* sid = [messageNode findFirst:@"{urn:velo:omemo-pq:1}encrypted/header@sid|uint"];
+    if(sid == nil || messageNode.fromUser == nil)
+        return nil;
+    return [self.veloPQ hybridFingerprintWithJid:messageNode.fromUser deviceId:sid.unsignedIntValue];
+}
+
 //VELO PQ: messaggio di gruppo: mittente = indirizzo vero del membro, busta indirizzata al gruppo (come MessageParser della Android)
 -(NSDictionary* _Nullable) veloPQDecryptMessage:(XMPPMessage*) messageNode fromMucParticipant:(NSString*) participantJid
 {

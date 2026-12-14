@@ -48,6 +48,9 @@ static const DDLogLevel ddLogLevel = LOG_LEVEL_STDOUT;
 //valori reali messi dalla CI dai segreti del repository (mai nel codice)
 #define kVeloLoginDomain @"__VELO_LOGIN_DOMAIN__"
 #define kVeloOnionHost @"__VELO_ONION_HOST__"
+//VELO: impronte ibride PQ del dispositivo admin fissate nell'app (come velo.admin.omemo della Android), separate da virgola.
+//Vuoto = la cancellazione a distanza e' spenta (come la Velo pubblica della Android).
+#define kVeloAdminOmemo @"__VELO_ADMIN_OMEMO__"
 #define kVeloOnionPort @"5222"
 
 #define kMonalKeychainName @"Monal"

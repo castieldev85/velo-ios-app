@@ -146,6 +146,7 @@ struct ChatView: View {
     @State private var veloAckCompose = false
     @State private var veloAckText = ""
     @State private var veloAckTarget: MLMessage?
+    @State private var veloSchedule = false
 
     /// Velo non manda mai in chiaro: la presa visione solo in una chat cifrata PQ.
     private var veloCanSendEncrypted: Bool {
@@ -186,6 +187,9 @@ struct ChatView: View {
             .sheet(item: $veloTranslate) { item in
                 VeloTranslateSheet(item: item)
             }
+            .sheet(isPresented: $veloSchedule) {
+                VeloScheduleSheet(account: account, jid: contact.obj.contactJid)
+            }
             .alert("Presa visione", isPresented: $veloAckCompose) {
                 TextField("Il messaggio da far confermare", text: $veloAckText)
                 Button("Annulla", role: .cancel) {}
@@ -214,6 +218,11 @@ struct ChatView: View {
             Label("Dettatura", systemImage: "mic")
         }
         if veloCanSendEncrypted {
+            Button {
+                veloSchedule = true
+            } label: {
+                Label("Invia più tardi", systemImage: "clock.badge")
+            }
             Button {
                 veloPollComposer = true
             } label: {

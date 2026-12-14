@@ -975,7 +975,20 @@ struct VeloContactDetails: View {
                     }
                 }
                 .actionSheet(isPresented: $confirmBlock) {
-                    ActionSheet(title: Text("Blocca contatto"), message: Text("Non riceverai più messaggi da questo contatto."), buttons: [
+                    //VELO: sulla Velo pubblica, bloccando si puo' anche segnalare (come VeloSignup.report della Android):
+                    //chi segnala resta anonimo, parte solo il nome segnalato; senza motivo si blocca e basta
+                    if VeloSignup.canReport(account: account.connectionProperties.identity.jid, jid: jid) {
+                        return ActionSheet(title: Text("Blocca e segnala"), message: Text("Vuoi anche segnalarlo al server? Resti anonimo: parte solo il suo nome."), buttons: VeloSignup.reasons.map { reason in
+                            .destructive(Text("Blocca e segnala: \(reason.label)")) {
+                                VeloSignup.report(jid: jid, reason: reason.code) { _ in }
+                                cannotBlock = !contact.obj.toggleBlocked(true)
+                            }
+                        } + [
+                            .default(Text("Blocca senza segnalare")) { cannotBlock = !contact.obj.toggleBlocked(true) },
+                            .cancel(Text("Annulla")),
+                        ])
+                    }
+                    return ActionSheet(title: Text("Blocca contatto"), message: Text("Non riceverai più messaggi da questo contatto."), buttons: [
                         .cancel(Text("Annulla")),
                         .destructive(Text("Blocca")) { cannotBlock = !contact.obj.toggleBlocked(true) },
                     ])
