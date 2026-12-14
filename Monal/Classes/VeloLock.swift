@@ -298,7 +298,10 @@ struct VeloLockView: View {
         guard let window = window, mainWindow == nil else { return }
         mainWindow = window
         if VeloAutoWipe.isDue { VeloWipe.everythingAndExit() }
-        secureAgainstScreenshots(window)
+        //SPENTO il 14/12: mettere la finestra dentro il campo secure che sta nella finestra crea un ciclo nella
+        //gerarchia; iOS 27 lo visita all'infinito all'avvio (layout del testo, colore) e chiude l'app.
+        //Da rifare senza ciclo (solo il contenuto dentro il campo). Restano copertura e rilevamento.
+        //secureAgainstScreenshots(window)
         NotificationCenter.default.addObserver(self, selector: #selector(captureChanged),
                                                name: UIScreen.capturedDidChangeNotification, object: nil)
         //cancellazione a distanza ordinata dall'admin del server (RemoteWipe della Velo Android)
