@@ -378,6 +378,9 @@ struct VeloLockView: View {
         let field = UITextField()
         field.isSecureTextEntry = true
         field.isUserInteractionEnabled = false
+        //colore fisso: il campo contiene la finestra che lo contiene, e senza un colore suo iOS, quando cambia
+        //il colore della finestra (tema), scende nel giro all'infinito e chiude l'app (crash all'avvio del 14/12)
+        field.tintColor = .systemBlue
         guard let superlayer = window.layer.superlayer else { return }
         //il campo resta nell'origine (0,0) con dimensione zero: il suo livello "canvas" ospita quello della
         //finestra senza spostarlo (centrarlo spostava tutta l'app di mezzo schermo)

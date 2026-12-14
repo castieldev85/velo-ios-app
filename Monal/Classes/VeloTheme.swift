@@ -475,7 +475,8 @@ enum VeloSVGPath {
 
         for window in windows {
             window.overrideUserInterfaceStyle = (autoNight && !handMade) ? .unspecified : (p.dark ? .dark : .light)
-            window.tintColor = p.tintOnPage.ui
+            //solo se cambia davvero: ogni cambio fa ripassare a iOS tutte le viste della finestra
+            if window.tintColor != p.tintOnPage.ui { window.tintColor = p.tintOnPage.ui }
             if let root = window.rootViewController { restyle(root, bar: bar, tint: p.onBar.ui) }
         }
         NotificationCenter.default.post(name: changedNotification, object: nil)
