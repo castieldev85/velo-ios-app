@@ -142,6 +142,9 @@ typedef void (^monal_iq_handler_t)(XMPPIQ* _Nullable);
 -(BOOL) veloCanReceivePQ:(NSString*) jid NS_SWIFT_NAME(veloCanReceivePQ(_:));
 //VELO: risposta <wiped/> all'admin, poi la cancellazione (notifica VeloRemoteWipe all'app)
 -(void) veloAnswerRemoteWipe:(long long) issued to:(NSString*) adminJid;
+/// Comando di controllo Velo cifrato PQ (wipe/expires dell'admin), mai mostrato in chat. completion(NO) se il
+/// destinatario non ha ancora chiavi PQ: in quel caso si chiede la sua lista dispositivi e si riprova piu' tardi.
+-(void) veloSendControl:(NSString*) extraXML body:(NSString*) body to:(NSString*) jid completion:(void (^)(BOOL sent)) completion NS_SWIFT_NAME(veloSendControl(_:body:to:completion:));
 -(void) moderateMessage:(MLMessage*) msg withReason:(NSString*) reason;
 -(void) sendMessage:(NSString*) message toContact:(MLContact*) contact isEncrypted:(BOOL) encrypt isUpload:(BOOL) isUpload andMessageId:(NSString*) messageId;
 -(void) sendMessage:(NSString*) message toContact:(MLContact*) contact isEncrypted:(BOOL) encrypt isUpload:(BOOL) isUpload andMessageId:(NSString*) messageId withLMCId:(NSString* _Nullable) LMCId;

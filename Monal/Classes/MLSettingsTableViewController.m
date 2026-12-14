@@ -354,7 +354,7 @@ enum DummySettingsRows {
         case kSettingSectionAbout: {
             switch(indexPath.row) {
                 case RateMonalRow: {
-                    [cell initTapCell:NSLocalizedString(@"Rate Monal", @"")];
+                    [cell initTapCell:NSLocalizedString(@"Rate Velo", @"")];
                     break;
                 }
                 case OpenSourceRow: {

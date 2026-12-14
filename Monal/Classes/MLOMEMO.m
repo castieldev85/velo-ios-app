@@ -1608,7 +1608,7 @@ $$
                 if(decData == nil)
                 {
                     showErrorOnAlpha(self.account, @"Could not decrypt message with key that was decrypted. (GCM error)");
-                    return !returnErrorString ? nil : NSLocalizedString(@"Encrypted message was sent in an older format Monal can't decrypt. Please ask them to update their client. (GCM error)", @"");
+                    return !returnErrorString ? nil : NSLocalizedString(@"Encrypted message was sent in an older format Velo can't decrypt. Please ask them to update their client. (GCM error)", @"");
                 }
                 else
                     DDLogInfo(@"Successfully decrypted message, passing back cleartext string...");

@@ -1,23 +1,23 @@
 {
-  "images" : [
+  "images": [
     {
-      "filename" : "noicon_channel.png",
-      "idiom" : "universal",
-      "scale" : "1x"
+      "filename": "velo-avatar-canale.png",
+      "idiom": "universal",
+      "scale": "1x"
     },
     {
-      "filename" : "noicon_channelx2.png",
-      "idiom" : "universal",
-      "scale" : "2x"
+      "filename": "velo-avatar-canale@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
     },
     {
-      "filename" : "noicon_channelx3.png",
-      "idiom" : "universal",
-      "scale" : "3x"
+      "filename": "velo-avatar-canale@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
-  "info" : {
-    "author" : "xcode",
-    "version" : 1
+  "info": {
+    "author": "xcode",
+    "version": 1
   }
 }

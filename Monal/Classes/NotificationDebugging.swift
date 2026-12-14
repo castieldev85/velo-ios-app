@@ -47,7 +47,7 @@ struct NotificationDebugging: View {
                     VStack(alignment: .leading) {
                         buildNotificationStateLabel(Text("Can Show Notifications"), isWorking: self.pushPermissionEnabled);
                         Divider()
-                        Text("If Monal can't show notifications, you will not see alerts when a message arrives. This happens if you tapped 'Decline' when Monal first asked permission. Fix it by going to [iOS Settings -> Apps -> Monal -> Notifications](app-settings:) and select 'Allow Notifications'.")
+                        Text("If Velo can't show notifications, you will not see alerts when a message arrives. This happens if you tapped 'Decline' when Velo first asked permission. Fix it by going to [iOS Settings -> Apps -> Velo -> Notifications](app-settings:) and select 'Allow Notifications'.")
                             .font(.footnote)
                             .foregroundColor(Color(UIColor.secondaryLabel))
                             .environment(\.openURL, OpenURLAction { _ in

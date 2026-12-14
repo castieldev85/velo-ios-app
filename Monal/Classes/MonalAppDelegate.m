@@ -1776,6 +1776,8 @@ typedef NS_ENUM(NSUInteger, MLGracefulTimeoutType) {
 -(void) handleBackgroundRefreshingTask:(BGTask*) task
 {
     DDLogInfo(@"RUNNING BGREFRESHING SETUP HANDLER");
+    //VELO: risveglio in background: controlli di ospite, "messaggio se non torno" e code (anche a app chiusa)
+    [VeloScheduled startPump];
     
     self.bgRefreshing = task;
     weakify(task);

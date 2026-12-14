@@ -1404,7 +1404,7 @@ enum msgSentState {
     {
         // Display warning
         UIAlertController* gpsWarning = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Missing permission", @"")
-                                                                            message:NSLocalizedString(@"You did not grant Monal to access your location.", @"") preferredStyle:UIAlertControllerStyleAlert];
+                                                                            message:NSLocalizedString(@"You did not grant Velo to access your location.", @"") preferredStyle:UIAlertControllerStyleAlert];
         [gpsWarning addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Ok", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction* _Nonnull action) {
             [gpsWarning dismissViewControllerAnimated:YES completion:nil];
         }]];
@@ -1482,7 +1482,7 @@ enum msgSentState {
 
             // Display warning
             UIAlertController* gpsWarning = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"No GPS location received", @"")
-                                                                                message:NSLocalizedString(@"Monal did not received a gps location. Please try again later.", @"") preferredStyle:UIAlertControllerStyleAlert];
+                                                                                message:NSLocalizedString(@"Velo did not received a gps location. Please try again later.", @"") preferredStyle:UIAlertControllerStyleAlert];
             [gpsWarning addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Ok", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction* _Nonnull action) {
                 [gpsWarning dismissViewControllerAnimated:YES completion:nil];
             }]];
@@ -1505,7 +1505,7 @@ enum msgSentState {
 
 -(void) showCameraPermissionWarning
 {
-    UIAlertController* alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Camera permissions missing", @"Camera permissions missing warning") message:NSLocalizedString(@"Monal is not allowed to access the camera", @"Camera permissions missing warning") preferredStyle:UIAlertControllerStyleAlert];
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Camera permissions missing", @"Camera permissions missing warning") message:NSLocalizedString(@"Velo is not allowed to access the camera", @"Camera permissions missing warning") preferredStyle:UIAlertControllerStyleAlert];
 
     UIAlertAction* defaultAction = [UIAlertAction actionWithTitle:NSLocalizedString(@"OK", @"") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {}];
 
@@ -1629,7 +1629,7 @@ enum msgSentState {
         else
         {
             UIAlertController *permissionAlert = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Location Access Needed", @"")
-                                                                                     message:NSLocalizedString(@"Monal does not have access to your location. Please update the location access in your device's Privacy Settings.", @"") preferredStyle:UIAlertControllerStyleAlert];
+                                                                                     message:NSLocalizedString(@"Velo does not have access to your location. Please update the location access in your device's Privacy Settings.", @"") preferredStyle:UIAlertControllerStyleAlert];
             [self presentViewController:permissionAlert animated:YES completion:nil];
             [permissionAlert addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Cancel", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction* _Nonnull action __unused) {
                 [permissionAlert dismissViewControllerAnimated:YES completion:nil];
@@ -1660,9 +1660,9 @@ enum msgSentState {
             if(payload == nil || payload[@"error"] != nil)
             {
                 DDLogError(@"Could not save payload for sending: %@", payload[@"error"]);
-                NSString* message = NSLocalizedString(@"Monal was not able to send your attachment!", @"");
+                NSString* message = NSLocalizedString(@"Velo was not able to send your attachment!", @"");
                 if(payload[@"error"] != nil)
-                    message = [NSString stringWithFormat:NSLocalizedString(@"Monal was not able to send your attachment: %@", @""), [payload[@"error"] localizedDescription]];
+                    message = [NSString stringWithFormat:NSLocalizedString(@"Velo was not able to send your attachment: %@", @""), [payload[@"error"] localizedDescription]];
                 UIAlertController* unknownItemWarning = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Could not send", @"")
                                                                             message:message preferredStyle:UIAlertControllerStyleAlert];
                 [unknownItemWarning addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Abort", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
@@ -3661,9 +3661,9 @@ enum msgSentState {
             if(payload == nil || payload[@"error"] != nil)
             {
                 DDLogError(@"Could not save payload for sending: %@", payload[@"error"]);
-                NSString* message = NSLocalizedString(@"Monal was not able to send your attachment!", @"");
+                NSString* message = NSLocalizedString(@"Velo was not able to send your attachment!", @"");
                 if(payload[@"error"] != nil)
-                    message = [NSString stringWithFormat:NSLocalizedString(@"Monal was not able to send your attachment: %@", @""), [payload[@"error"] localizedDescription]];
+                    message = [NSString stringWithFormat:NSLocalizedString(@"Velo was not able to send your attachment: %@", @""), [payload[@"error"] localizedDescription]];
                 UIAlertController* unknownItemWarning = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"Could not send", @"")
                                                                             message:message preferredStyle:UIAlertControllerStyleAlert];
                 [unknownItemWarning addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"Abort", @"") style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {

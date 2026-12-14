@@ -59,7 +59,7 @@ struct WelcomeLogIn: View {
 
     private var credentialsExistAlert: Bool {
         alertPrompt.title = Text("Duplicate jid!")
-        alertPrompt.message = Text("This account already exists in Monal.")
+        alertPrompt.message = Text("This account already exists in Velo.")
         alertPrompt.dismissLabel = Text("Close")
         return credentialsExist
     }
@@ -165,7 +165,7 @@ struct WelcomeLogIn: View {
             if(self.newAccountID == nil) {
                 currentTimeout = nil // <- disable timeout on error
                 errorObserverEnabled = false
-                showLoginErrorAlert(errorMessage:NSLocalizedString("Account already configured in Monal!", comment: ""))
+                showLoginErrorAlert(errorMessage:NSLocalizedString("Account already configured in Velo!", comment: ""))
                 self.newAccountID = nil
             }
         }
@@ -188,7 +188,7 @@ struct WelcomeLogIn: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                         .padding()
 
-                                    Text("Log in to your existing account or register a new account. If required you will find more advanced options in Monal settings.")
+                                    Text("Log in to your existing account or register a new account. If required you will find more advanced options in Velo settings.")
                                         .padding()
                                         .padding(.leading, -16.0)
                                 }

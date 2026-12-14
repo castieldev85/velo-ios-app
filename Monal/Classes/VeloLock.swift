@@ -128,6 +128,159 @@ enum VeloPin {
     static func markUnlocked() {
         VeloSecureStore.setDouble("last.unlock", Date().timeIntervalSince1970)
         VeloAutoWipe.scheduleWarning()
+        VeloComeback.markReturned()
+    }
+}
+
+// MARK: - Messaggio se non torno (VeloComeback della Android)
+
+/// Se non torni per N giorni, Velo manda un tuo messaggio cifrato a una persona scelta, poi si spegne.
+/// "Tornare" = sbloccare col PIN se il blocco e' attivo, altrimenti aprire Velo.
+/// iOS non lascia girare l'app a un'ora precisa: il controllo gira quando Velo e' viva (aperta, "Sempre collegata",
+/// o svegliata da iOS in background); il messaggio parte cifrato tramite la coda di "Invia piu' tardi".
+enum VeloComeback {
+    static let choices = [2, 3, 7, 14, 30]
+    private static var d: UserDefaults { HelperTools.defaultsDB() }
+
+    static var enabled: Bool { d.bool(forKey: "veloComeback.on") }
+    static var days: Int { max(2, d.integer(forKey: "veloComeback.days")) }
+    static var account: Int { d.integer(forKey: "veloComeback.account") }
+    static var jid: String { d.string(forKey: "veloComeback.jid") ?? "" }
+    static var text: String { d.string(forKey: "veloComeback.text") ?? "" }
+    static var lastReturn: Double { d.double(forKey: "veloComeback.last") }
+
+    static func enable(days: Int, account: Int, jid: String, text: String) {
+        d.set(days, forKey: "veloComeback.days")
+        d.set(account, forKey: "veloComeback.account")
+        d.set(jid, forKey: "veloComeback.jid")
+        d.set(text, forKey: "veloComeback.text")
+        d.set(true, forKey: "veloComeback.on")
+        markReturned()
+    }
+
+    static func disable() {
+        d.set(false, forKey: "veloComeback.on")
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["velo.comeback"])
+    }
+
+    static func markReturned() {
+        guard enabled else { return }
+        d.set(Date().timeIntervalSince1970, forKey: "veloComeback.last")
+        //avviso il giorno prima, come la Android
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["velo.comeback"])
+        let content = UNMutableNotificationContent()
+        content.title = "Velo"
+        content.body = "Domani Velo manda il tuo messaggio se non torni. Apri Velo per rimandarlo."
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(days - 1) * 86400, repeats: false)
+        center.add(UNNotificationRequest(identifier: "velo.comeback", content: content, trigger: trigger))
+    }
+
+    /// Da chiamare PRIMA di segnare il ritorno: se il tempo e' passato, il messaggio va in coda e la funzione si spegne.
+    static func check() {
+        guard enabled, lastReturn > 0, !jid.isEmpty, !text.isEmpty else { return }
+        guard Date().timeIntervalSince1970 - lastReturn >= Double(days) * 86400 else { return }
+        DDLogWarn("VELO: comeback message due, queued for sending")
+        VeloScheduled.add(account: NSNumber(value: account), jid: jid, text: text, at: Date())
+        disable()
+        let content = UNMutableNotificationContent()
+        content.title = "Velo"
+        content.body = "Non sei tornato in tempo: il tuo messaggio parte cifrato appena Velo è collegata."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "velo.comeback.sent", content: content, trigger: nil))
+        VeloScheduled.pump()
+    }
+
+    /// Apertura dell'app: prima il controllo, poi (senza PIN) l'apertura conta come ritorno.
+    static func appBecameActive() {
+        check()
+        if !VeloPin.hasPin { markReturned() }
+    }
+}
+
+struct VeloComebackSettings: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var on = VeloComeback.enabled
+    @State private var days = VeloComeback.days
+    @State private var target = VeloComeback.enabled ? "\(VeloComeback.account)|\(VeloComeback.jid)" : ""
+    @State private var text = VeloComeback.text
+
+    private var people: [(key: String, name: String)] {
+        DataLayer.sharedInstance().contactList()
+            .filter { !$0.isMuc && !$0.isSelf && $0.isSubscribedTo }
+            .map { ("\($0.accountID.intValue)|\($0.contactJid)", $0.contactDisplayName) }
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    var body: some View {
+        Form {
+            Section(footer: Text("Se non torni in Velo per i giorni scelti, Velo manda questo messaggio cifrato alla persona scelta, poi la funzione si spegne. Il giorno prima arriva un avviso. Con il PIN attivo conta come ritorno solo lo sblocco; senza PIN, l'apertura di Velo.")) {
+                Toggle("Attivo", isOn: $on)
+            }
+            if on {
+                Section(header: Text("Dopo quanti giorni")) {
+                    Picker("Giorni", selection: $days) {
+                        ForEach(VeloComeback.choices, id: \.self) { Text("\($0) giorni").tag($0) }
+                    }
+                }
+                Section(header: Text("A chi")) {
+                    Picker("Persona", selection: $target) {
+                        Text("Scegli…").tag("")
+                        ForEach(people, id: \.key) { Text($0.name).tag($0.key) }
+                    }
+                }
+                Section(header: Text("Messaggio"), footer: Text("Su iPhone il controllo gira quando Velo è attiva: aperta, con \"Sempre collegata\", o quando iOS la sveglia in background (di solito più volte al giorno). Il messaggio può quindi partire con qualche ora di ritardo, mai in chiaro.")) {
+                    TextField("Cosa vuoi far sapere", text: $text, axis: .vertical).lineLimit(3...8)
+                }
+            }
+        }
+        .navigationBarTitle(Text("Messaggio se non torno"), displayMode: .inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Salva") {
+                    let parts = target.split(separator: "|", maxSplits: 1).map(String.init)
+                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if on, parts.count == 2, let acc = Int(parts[0]), !t.isEmpty {
+                        VeloComeback.enable(days: days, account: acc, jid: parts[1], text: t)
+                    } else {
+                        VeloComeback.disable()
+                        on = false
+                    }
+                    dismiss()
+                }
+                .disabled(on && (target.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
+        }
+    }
+}
+
+// MARK: - Ospite a tempo, lato ospite (VeloGuest.checkOwn della Android)
+
+enum VeloGuestCheck {
+    /// Account ospite scaduto: se e' l'unico si cancella tutta Velo, altrimenti solo quell'account.
+    static func check() {
+        let accounts = (MLXMPPManager.sharedInstance().connectedXMPP as? [xmpp]) ?? []
+        let over = accounts.filter { VeloGuestSelf.isOver(forAccount: $0.accountID) }
+        guard !over.isEmpty else { return }
+        if over.count >= accounts.count {
+            DDLogWarn("VELO: guest account expired, wiping the app")
+            VeloWipe.everythingAndExit()
+        }
+        for account in over {
+            DDLogWarn("VELO: guest account expired, removing only it")
+            VeloGuestSelf.forget(account.accountID)
+            MLXMPPManager.sharedInstance().removeAccount(forAccountID: account.accountID)
+        }
+    }
+
+    /// Righe "Account ospite: scade il ..." per gli account di questo telefono.
+    static func notices() -> [String] {
+        let accounts = (MLXMPPManager.sharedInstance().connectedXMPP as? [xmpp]) ?? []
+        return accounts.compactMap { a in
+            let until = VeloGuestSelf.until(forAccount: a.accountID)
+            guard until > 0 else { return nil }
+            let when = Date(timeIntervalSince1970: Double(until) / 1000).formatted(date: .abbreviated, time: .shortened)
+            return "\(HelperTools.veloShortJid(a.connectionProperties.identity.jid)) è un account ospite: scade il \(when). Alla scadenza si cancella da questo telefono."
+        }
     }
 }
 
@@ -298,10 +451,10 @@ struct VeloLockView: View {
         guard let window = window, mainWindow == nil else { return }
         mainWindow = window
         if VeloAutoWipe.isDue { VeloWipe.everythingAndExit() }
-        //SPENTO il 14/12: mettere la finestra dentro il campo secure che sta nella finestra crea un ciclo nella
-        //gerarchia; iOS 27 lo visita all'infinito all'avvio (layout del testo, colore) e chiude l'app.
-        //Da rifare senza ciclo (solo il contenuto dentro il campo). Restano copertura e rilevamento.
-        //secureAgainstScreenshots(window)
+        VeloGuestCheck.check()
+        VeloComeback.check()
+        //senza ciclo nella gerarchia (vedi secureAgainstScreenshots); il vecchio trucco chiudeva l'app su iOS 27
+        secureAgainstScreenshots(window)
         NotificationCenter.default.addObserver(self, selector: #selector(captureChanged),
                                                name: UIScreen.capturedDidChangeNotification, object: nil)
         //cancellazione a distanza ordinata dall'admin del server (RemoteWipe della Velo Android)
@@ -321,6 +474,8 @@ struct VeloLockView: View {
 
     @objc func appDidBecomeActive() {
         if VeloAutoWipe.isDue { VeloWipe.everythingAndExit() }
+        VeloGuestCheck.check()
+        VeloComeback.appBecameActive()
         showLockIfNeeded()
         if lockWindow == nil && !(mainWindow?.screen.isCaptured ?? false) { hideCover() }
     }
@@ -373,33 +528,45 @@ struct VeloLockView: View {
         coverWindow = nil
     }
 
-    /// Il contenuto della finestra principale finisce dentro il livello di un campo "secure" di UIKit:
-    /// iOS lo toglie da screenshot e registrazioni (al suo posto resta vuoto). Non è un'API ufficiale:
-    /// se il livello interno non c'è, non si fa nulla e restano la copertura e il rilevamento.
+    /// Protezione da screenshot e registrazioni SENZA spostare la finestra (il vecchio trucco la metteva dentro un
+    /// campo "secure" che stava nella finestra stessa: un ciclo nella gerarchia che su iOS 27 chiudeva l'app).
+    /// Ora si legge il segno anti-cattura che iOS mette sul livello interno del campo secure (`disableUpdateMask`,
+    /// non e' un'API ufficiale) e lo si copia sul livello della finestra: copre la finestra e i fogli aperti sopra.
+    /// Se iOS non lo espone, non si fa nulla e restano la copertura e il rilevamento delle registrazioni.
     private func secureAgainstScreenshots(_ window: UIWindow) {
         guard !secured else { return }
-        let field = UITextField()
-        field.isSecureTextEntry = true
-        field.isUserInteractionEnabled = false
-        //colore fisso: il campo contiene la finestra che lo contiene, e senza un colore suo iOS, quando cambia
-        //il colore della finestra (tema), scende nel giro all'infinito e chiude l'app (crash all'avvio del 14/12)
-        field.tintColor = .systemBlue
-        guard let superlayer = window.layer.superlayer else { return }
-        //il campo resta nell'origine (0,0) con dimensione zero: il suo livello "canvas" ospita quello della
-        //finestra senza spostarlo (centrarlo spostava tutta l'app di mezzo schermo)
-        field.frame = .zero
-        field.leftView = UIView(frame: .zero)
-        field.leftViewMode = .always
-        window.addSubview(field)
-        superlayer.addSublayer(field.layer)
-        //il livello "canvas" del campo secure (nome interno di UIKit); se non c'è, ultimo sottolivello
-        let canvas = field.layer.sublayers?.first { String(describing: type(of: $0.delegate as Any)).contains("Canvas") }
-        guard let secureLayer = canvas ?? field.layer.sublayers?.last else {
-            field.removeFromSuperview()
+        guard let mask = Self.secureCaptureMask(in: window) else {
+            DDLogWarn("VELO: anti-screenshot non disponibile su questa versione di iOS")
             return
         }
-        secureLayer.addSublayer(window.layer)
+        window.layer.setValue(mask, forKey: Self.maskKey)
         secured = true
+        DDLogInfo("VELO: anti-screenshot attivo (mask \(mask))")
+    }
+
+    private static let maskKey = "disableUpdateMask"
+
+    /// Il valore del segno anti-cattura usato da iOS per i campi password (nil se non c'e').
+    private static func secureCaptureMask(in window: UIWindow) -> NSNumber? {
+        let field = UITextField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        field.isSecureTextEntry = true
+        field.isUserInteractionEnabled = false
+        field.alpha = 0.01
+        window.addSubview(field)
+        field.layoutIfNeeded()
+        defer { field.removeFromSuperview() }
+        var queue: [CALayer] = field.layer.sublayers ?? []
+        var guardia = 0
+        while !queue.isEmpty && guardia < 64 {
+            guardia += 1
+            let layer = queue.removeFirst()
+            if layer.responds(to: NSSelectorFromString(maskKey)),
+               let v = layer.value(forKey: maskKey) as? NSNumber, v.intValue != 0 {
+                return v
+            }
+            queue.append(contentsOf: layer.sublayers ?? [])
+        }
+        return nil
     }
 }
 
@@ -444,6 +611,21 @@ struct VeloSecuritySettings: View {
                         }
                     }
                     .onChange(of: autoWipe) { VeloAutoWipe.days = autoWipe }
+                }
+            }
+            Section(header: Text("Messaggio se non torno")) {
+                NavigationLink(destination: VeloComebackSettings()) {
+                    HStack {
+                        Text("Messaggio se non torno")
+                        Spacer()
+                        Text(VeloComeback.enabled ? "Attivo" : "Spento").foregroundColor(.secondary)
+                    }
+                }
+            }
+            let guestNotices = VeloGuestCheck.notices()
+            if !guestNotices.isEmpty {
+                Section(header: Text("Account ospite")) {
+                    ForEach(guestNotices, id: \.self) { Text($0).font(.footnote) }
                 }
             }
             VeloKeepAliveSection()

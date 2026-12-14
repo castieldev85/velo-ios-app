@@ -479,19 +479,19 @@ struct ServerDetails: View {
                 }
             }
 
-            Section(header: Text("These are the modern XMPP capabilities Monal detected on your server after you have logged in.")) {
+            Section(header: Text("These are the modern XMPP capabilities Velo detected on your server after you have logged in.")) {
                 ForEach(getXEPEntryData(connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }
             }
 
-            Section(header: Text("These are the MUC servers detected by Monal (blue entry used by Monal).")) {
+            Section(header: Text("These are the MUC servers detected by Velo (blue entry used by Velo).")) {
                 ForEach(getMUCEntryData(connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }
             }
 
-            Section(header: Text("These are STUN and TURN services announced by your server (blue entries are used by Monal).")) {
+            Section(header: Text("These are STUN and TURN services announced by your server (blue entries are used by Velo).")) {
                 ForEach(getStunTurnEntryData(connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }
@@ -503,19 +503,19 @@ struct ServerDetails: View {
                 }
             }
 
-            Section(header: Text("These are the TLS versions supported by Monal, the one used to connect to your server will be blue.")) {
+            Section(header: Text("These are the TLS versions supported by Velo, the one used to connect to your server will be blue.")) {
                 ForEach(getTLSEntryData(connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }
             }
 
-            Section(header: Text("These are the SASL2 methods your server supports (used one in blue, orange ones unsupported by Monal).")) {
+            Section(header: Text("These are the SASL2 methods your server supports (used one in blue, orange ones unsupported by Velo).")) {
                 ForEach(getSASLEntryData(connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }
             }
 
-            Section(header: Text("These are the channel-binding types your server supports to detect attacks on the TLS layer (used one in blue, orange ones unsupported by Monal).")) {
+            Section(header: Text("These are the channel-binding types your server supports to detect attacks on the TLS layer (used one in blue, orange ones unsupported by Velo).")) {
                 ForEach(getChannelBindingEntryData(xmppAccount: xmppAccount, connection: connection)) { entryData in
                     ServerDetailsEntry(entryData)
                 }

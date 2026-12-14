@@ -466,6 +466,8 @@ static NSMutableDictionary* _typingNotifications;
             NSDictionary* veloViewOnce = nil;
             NSDictionary* veloStory = nil;
             NSDictionary* veloWipe = nil;
+            NSDictionary* veloExpires = nil;
+            NSDictionary* veloWiped = nil;
             NSDictionary* veloReactions = nil;
             for(NSDictionary* extra in (veloPQ[@"error"] == nil ? veloPQ[@"extras"] : nil))
             {
@@ -483,6 +485,10 @@ static NSMutableDictionary* _typingNotifications;
                     veloStory = extra;
                 else if([name isEqualToString:@"wipe"] && [ns isEqualToString:@"urn:velo:remote-wipe:0"])
                     veloWipe = extra[@"attrs"];
+                else if([name isEqualToString:@"expires"] && [ns isEqualToString:@"urn:velo:remote-wipe:0"])
+                    veloExpires = extra[@"attrs"];
+                else if([name isEqualToString:@"wiped"] && [ns isEqualToString:@"urn:velo:remote-wipe:0"])
+                    veloWiped = extra[@"attrs"];
                 else if([name isEqualToString:@"reactions"] && [ns isEqualToString:@"urn:xmpp:reactions:0"])
                     veloReactions = extra;
             }
@@ -490,7 +496,28 @@ static NSMutableDictionary* _typingNotifications;
             {
                 //comandi che valgono solo nelle chat singole
                 veloWipe = nil;
+                veloExpires = nil;
+                veloWiped = nil;
                 veloPurge = nil;
+            }
+            if(veloExpires != nil)
+            {
+                //ospite a tempo (RemoteWipe.EXPIRES della Android): stesse regole della cancellazione a distanza
+                NSString* expectedAdmin = [NSString stringWithFormat:@"admin@%@", [HelperTools splitJid:account.connectionProperties.identity.jid][@"host"]];
+                long long issued = [veloExpires[@"issued"] longLongValue];
+                long long until = [veloExpires[@"until"] longLongValue];
+                if(inbound && !isMLhistory && issued > 0 && until > 0 && [[messageNode.fromUser lowercaseString] isEqualToString:[expectedAdmin lowercaseString]] && [VeloMessageRules wipeIssued:issued isForAccount:account.accountID] && [VeloMessageRules isPinnedAdminKey:[account.omemo veloPQSenderHybridFingerprint:messageNode]])
+                    [VeloGuestSelf setUntil:until issued:issued forAccount:account.accountID];
+                else
+                    DDLogWarn(@"VELO PQ: ignoring guest expiry from %@ (issued %lld)", messageNode.fromUser, issued);
+                return nil;
+            }
+            if(veloWiped != nil)
+            {
+                //risposta "telefono cancellato" a un nostro comando da amministratore
+                if(inbound && !isMLhistory)
+                    [VeloAdminPending answeredWithIssued:[veloWiped[@"issued"] longLongValue] from:messageNode.fromUser account:account];
+                return nil;
             }
             if(veloWipe != nil)
             {
@@ -677,7 +704,7 @@ static NSMutableDictionary* _typingNotifications;
                 encryptionName = @"Legacy OpenPGP";
             else if([[messageNode findFirst:@"{urn:xmpp:eme:0}encryption@namespace"] isEqualToString:@"urn:xmpp:openpgp:0"])
                 encryptionName = @"OpenPGP for XMPP";
-            decrypted = [NSString stringWithFormat:NSLocalizedString(@"Message was encrypted with '%@' which isn't supported by Monal", @""), encryptionName];
+            decrypted = [NSString stringWithFormat:NSLocalizedString(@"Message was encrypted with '%@' which isn't supported by Velo", @""), encryptionName];
         }
     }
     

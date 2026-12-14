@@ -171,7 +171,7 @@ struct OnboardingView: View {
 func createOnboardingView(delegate: SheetDismisserProtocol) -> some View {
     let cards = [
         OnboardingCard(
-            title: Text("Welcome to Monal !"),
+            title: Text("Welcome to Velo !"),
             description: Text("Become part of a worldwide decentralized chat network!"),
             imageName: "hand.wave",
             articleText: Text("""

@@ -15,9 +15,11 @@ struct ChatPlaceholder: View {
             } else {
                 Color.white
             }
+            //VELO: logo Velo al centro al posto del parco disegnato di Monal
             Image(colorScheme == .dark ? .parkWhiteBlack : .parkColors)
                 .resizable()
-                .scaledToFill()
+                .scaledToFit()
+                .frame(width: 120, height: 120)
         }
     }
 }

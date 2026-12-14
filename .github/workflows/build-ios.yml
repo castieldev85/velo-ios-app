@@ -22,6 +22,11 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
+      - name: Velo al posto di Monal nelle traduzioni scaricate
+        run: |
+          python3 scripts/velo_testi.py tutto
+          ! grep -rq "Account already configured in Monal" Monal/localization/external/it.lproj/Localizable.strings
+
       - name: Seleziona l'Xcode piu' recente
         run: |
           echo "Xcode installati:"; ls -d /Applications/Xcode*.app 2>/dev/null || true

@@ -388,7 +388,7 @@ enum DummySettingsRows {
                 }
             }
             else
-                [self alertWithTitle:NSLocalizedString(@"Account Exists", @"") andMsg:NSLocalizedString(@"This account already exists in Monal.", @"")];
+                [self alertWithTitle:NSLocalizedString(@"Account Exists", @"") andMsg:NSLocalizedString(@"This account already exists in Velo.", @"")];
         }
     }
     else

@@ -52,12 +52,12 @@ struct OmemoKeysEntryView: View {
         case MLOmemoNotTrusted:
             return Alert(
                 title: Text("Untrusted key"),
-                message: Text("Monal does not trust this key. Either it was manually disabled or not manually verified while other keys of that contact are verified. You can trust this key by using the toggle element. Please ensure with the contact that fingerprints are matching before trusting this key."),
+                message: Text("Velo does not trust this key. Either it was manually disabled or not manually verified while other keys of that contact are verified. You can trust this key by using the toggle element. Please ensure with the contact that fingerprints are matching before trusting this key."),
                 dismissButton: nil)
         case MLOmemoToFU:
             return Alert(
                 title: Text("Unverified but trusted key"),
-                message: Text("Monal currently trusts this key automatically, but fingerprints were not compared yet. To increase security, please confirm with the contact that the displayed fingerprints do match before trusting this key!"),
+                message: Text("Velo currently trusts this key automatically, but fingerprints were not compared yet. To increase security, please confirm with the contact that the displayed fingerprints do match before trusting this key!"),
                 primaryButton: .default(Text("Trust Key"), action: {
                     setTrustLevel(true)
                 }),
@@ -65,7 +65,7 @@ struct OmemoKeysEntryView: View {
         case MLOmemoToFUButRemoved:
             return Alert(
                 title: Text("Removed unverified but trusted key"),
-                message: Text("Monal previously trusted this key automatically, but the contact does not use it anymore. Consider to explicitly disable trust for this key."),
+                message: Text("Velo previously trusted this key automatically, but the contact does not use it anymore. Consider to explicitly disable trust for this key."),
                 primaryButton: .destructive(Text("Dont' trust Key"), action: {
                     setTrustLevel(false)
                 }),
@@ -73,7 +73,7 @@ struct OmemoKeysEntryView: View {
         case MLOmemoToFUButNoMsgSeenInTime:
             return Alert(
                 title: Text("Unused unverified but trusted key"),
-                message: Text("Monal currently trusts this key automatically, but fingerprints were not compared yet and the contact has not used it for a long time. Consider to disable trust for this key."),
+                message: Text("Velo currently trusts this key automatically, but fingerprints were not compared yet and the contact has not used it for a long time. Consider to disable trust for this key."),
                 primaryButton: .destructive(Text("Don't trust Key"), action: {
                     setTrustLevel(false)
                 }),

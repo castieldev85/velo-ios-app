@@ -4167,6 +4167,33 @@ static NSRegularExpression* fastTokenRemovalRegex;
     answer();
 }
 
+-(void) veloSendControl:(NSString*) extraXML body:(NSString*) body to:(NSString*) jid completion:(void (^)(BOOL sent)) completion
+{
+    [self dispatchAsyncOnReceiveQueue:^{
+        BOOL sent = NO;
+#ifndef DISABLE_OMEMO
+        if(![self.omemo veloPQHasDevicesFor:jid])
+            [self.omemo veloPQFetchDevicelistOf:jid];
+        else
+        {
+            XMPPMessage* node = [[XMPPMessage alloc] initWithType:kMessageChatType to:jid];
+            int r = [self.omemo veloPQEncryptMessage:node withMessage:body extraXML:@[extraXML] toContact:jid];
+            if(r == 1)
+            {
+                [self addEME:@"urn:velo:omemo-pq:1" withName:@"PQ-OMEMO2" toMessageNode:node];
+                [node setStoreHint];
+                [self send:node];
+                sent = YES;
+            }
+            else
+                [self.omemo veloPQFetchDevicelistOf:jid];
+        }
+#endif
+        DDLogInfo(@"VELO: control message to %@ sent=%@", jid, bool2str(sent));
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(sent); });
+    }];
+}
+
 -(void) moderateMessage:(MLMessage*) msg withReason:(NSString*) reason
 {
     MLAssert(msg.isMuc, @"Moderated message must be in a muc!");

@@ -198,7 +198,7 @@ struct RegisterAccount: View {
                         cleanupXMPPInstance()
                     } else {
                         cleanupXMPPInstance()
-                        showRegistrationAlert(alertMessage:NSLocalizedString("Account already configured in Monal!", comment: ""))
+                        showRegistrationAlert(alertMessage:NSLocalizedString("Account already configured in Velo!", comment: ""))
                         self.captchaText = ""
                         if(self.captchaImg != nil) {
                             fetchRequestForm() // < force reload the form to update the captcha
@@ -414,7 +414,7 @@ struct RegisterAccount: View {
                                     }
                                 }))
                             }
-                            Text("The selectable XMPP servers are public servers which are not affiliated to Monal. This registration page is provided for convenience only.")
+                            Text("The selectable XMPP servers are public servers which are not affiliated to Velo. This registration page is provided for convenience only.")
                             .font(.system(size: 10))
                             .padding(.vertical, 8)
 

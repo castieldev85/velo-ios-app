@@ -68,8 +68,17 @@ struct VeloScheduledItem: Codable, Identifiable, Equatable {
     /// Controlla ogni 20 secondi finche' l'app e' viva.
     @objc static func startPump() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in VeloScheduled.pump() }
+        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in VeloScheduled.tick() }
+        tick()
+    }
+
+    /// Lavori periodici di Velo mentre l'app e' viva: ospite scaduto, messaggio se non torno, coda dei messaggi,
+    /// comandi da amministratore (ospiti e cancellazioni del telefono).
+    @objc static func tick() {
+        VeloGuestCheck.check()
+        VeloComeback.check()
         pump()
+        VeloAdminPending.pump()
     }
 }
 

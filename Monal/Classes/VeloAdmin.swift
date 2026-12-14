@@ -30,6 +30,14 @@ struct VeloAdminView: View {
     @State private var shownPassword: (name: String, password: String)?
     @State private var showPassword = false
     @State private var notice: String?
+    @State private var guestFor: VeloAdminUser?
+    @State private var newGuest = false
+    @State private var newGuestName = ""
+    @State private var newGuestDays: Int?
+
+    static let guestDays = [1, 3, 7, 30]
+    private var admin: NSNumber { account.accountID }
+    private var phoneWipeOn: Bool { !kVeloAdminOmemo.trimmingCharacters(in: .whitespaces).isEmpty }
 
     private var ownJid: String { account.connectionProperties.identity.jid }
 
@@ -56,8 +64,9 @@ struct VeloAdminView: View {
                 if let notice {
                     Section { Text(notice).font(.footnote) }
                 }
-                Section {
+                Section(footer: phoneWipeOn ? nil : Text("In questa versione di Velo la cancellazione del telefono è spenta: alla scadenza di un ospite, o con Togli e cancella, si cancella solo l'account sul server.")) {
                     Button { newName = ""; newUser = true } label: { Label("Nuovo utente", systemImage: "person.badge.plus") }
+                    Button { newGuestName = ""; newGuest = true } label: { Label("Nuovo ospite a tempo", systemImage: "clock.badge") }
                 }
                 Section(header: Text("Tocca un utente per gestirlo")) {
                     if loading {
@@ -71,6 +80,11 @@ struct VeloAdminView: View {
                                 Text(user.name).foregroundColor(.primary)
                                 Spacer()
                                 if user.jid == ownJid { Text("Sei tu").font(.caption).foregroundColor(.secondary) }
+                                if VeloAdminPending.wipe(for: user.jid, admin: admin) != nil {
+                                    Text("Cancellazione in attesa").font(.caption).foregroundColor(.orange)
+                                } else if let g = VeloAdminPending.guest(for: user.jid, admin: admin) {
+                                    Text("Ospite fino al \(Self.day(g.until))").font(.caption).foregroundColor(.orange)
+                                }
                                 if user.disabled { Text("Bloccato").font(.caption).foregroundColor(.red) }
                                 else if user.online { Text("Online").font(.caption).foregroundColor(.green) }
                             }
@@ -96,6 +110,29 @@ struct VeloAdminView: View {
                 Button("Annulla", role: .cancel) {}
                 Button("Crea") { create(newName) }
             }
+            .confirmationDialog(guestFor.map { "Ospite a tempo: \($0.name)" } ?? "", isPresented: Binding(get: { guestFor != nil }, set: { if !$0 { guestFor = nil } }), titleVisibility: .visible) {
+                if let user = guestFor {
+                    ForEach(Self.guestDays, id: \.self) { d in
+                        Button(d == 1 ? "1 giorno" : "\(d) giorni") {
+                            VeloAdminPending.setGuest(user: user.jid, admin: admin, days: d)
+                            notice = "\(user.name) è ospite fino al \(Self.day(VeloTime.nowMs() + Int64(d) * VeloAdminPending.dayMs)). Alla scadenza Velo cancella il suo telefono e poi l'account."
+                            VeloAdminPending.pump()
+                        }
+                    }
+                }
+            } message: {
+                Text("La scadenza riparte da oggi. Velo deve restare aperta o in uso ogni tanto su questo telefono: i controlli girano quando l'app è attiva.")
+            }
+            .alert("Nuovo ospite a tempo", isPresented: $newGuest) {
+                TextField("Nome: lettere minuscole, numeri, . _ -", text: $newGuestName)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                ForEach(Self.guestDays, id: \.self) { d in
+                    Button(d == 1 ? "1 giorno" : "\(d) giorni") { create(newGuestName, guestDays: d) }
+                }
+                Button("Annulla", role: .cancel) {}
+            } message: {
+                Text("Scegli il nome e quanto dura l'accesso.")
+            }
             .alert(shownPassword.map { "Password di \($0.name)" } ?? "", isPresented: $showPassword) {
                 Button("Copia") { UIPasteboard.general.string = shownPassword?.password }
                 Button("Chiudi", role: .cancel) {}
@@ -106,6 +143,11 @@ struct VeloAdminView: View {
             }
         }
         .onAppear(perform: load)
+        .onReceive(NotificationCenter.default.publisher(for: VeloAdminPending.changed)) { _ in load() }
+    }
+
+    static func day(_ ms: Int64) -> String {
+        Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .shortened)
     }
 
     @ViewBuilder
@@ -128,6 +170,38 @@ struct VeloAdminView: View {
                 }
             }
         }
+        if VeloAdminPending.wipe(for: user.jid, admin: admin) != nil {
+            Button("Smetti di aspettare") {
+                VeloAdminPending.removeWipe(user: user.jid, admin: admin)
+                notice = "Il comando resta inviato, ma questo telefono non lo segue più"
+            }
+            Button("Cancella l'account adesso", role: .destructive) {
+                ask("Cancellare subito \(user.name) dal server? Il suo telefono allora non si cancellerà più.", "Cancella adesso") {
+                    VeloAdminPending.removeWipe(user: user.jid, admin: admin)
+                    deleteUser(user)
+                }
+            }
+        } else if !user.disabled && phoneWipeOn {
+            Button("Cancella solo il telefono") {
+                ask("Cancellare Velo dal telefono di \(user.name)? L'account resta: potrà rientrare con un telefono nuovo. Il telefono si cancella appena si collega.", "Cancella il telefono") {
+                    VeloAdminPending.addWipe(user: user.jid, admin: admin, mode: "keep")
+                    notice = "Comando in coda: parte appena \(user.name) ha le chiavi cifrate"
+                    VeloAdminPending.pump()
+                }
+            }
+            Button("Togli e cancella dal telefono", role: .destructive) {
+                ask("Togliere \(user.name)? Velo cancella il suo telefono e, alla conferma, l'account dal server.", "Togli e cancella") {
+                    VeloAdminPending.addWipe(user: user.jid, admin: admin, mode: "delete")
+                    notice = "Comando in coda: parte appena \(user.name) ha le chiavi cifrate"
+                    VeloAdminPending.pump()
+                }
+            }
+        }
+        if !user.disabled && VeloAdminPending.wipe(for: user.jid, admin: admin) == nil {
+            Button(VeloAdminPending.guest(for: user.jid, admin: admin) == nil ? "Rendi ospite a tempo" : "Cambia scadenza ospite") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { guestFor = user }
+            }
+        }
         Button("Disconnetti") {
             ask("Disconnettere \(user.name)? I suoi telefoni escono e devono ricollegarsi.", "Disconnetti") {
                 run("end-user-session", ["accountjid": [user.jid]])
@@ -137,7 +211,7 @@ struct VeloAdminView: View {
             ask("Eliminare \(user.name)? Account, contatti e messaggi sul server spariscono.", "Elimina") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     ask("Ultima conferma: \(user.name) verrà eliminato per sempre. Non si torna indietro.", "Elimina per sempre") {
-                        run("delete-user", ["accountjids": [user.jid]])
+                        deleteUser(user)
                     }
                 }
             }
@@ -168,7 +242,14 @@ struct VeloAdminView: View {
         }
     }
 
-    private func create(_ typed: String) {
+    private func deleteUser(_ user: VeloAdminUser) {
+        run("delete-user", ["accountjids": [user.jid]]) {
+            VeloAdminPending.forgetGuest(user: user.jid, admin: admin)
+            VeloAdminPending.removeWipe(user: user.jid, admin: admin)
+        }
+    }
+
+    private func create(_ typed: String, guestDays: Int? = nil) {
         guard let name = Self.cleanName(typed) else {
             notice = "Nome non valido: usa lettere minuscole, numeri, punto, trattino o trattino basso"
             return
@@ -181,6 +262,7 @@ struct VeloAdminView: View {
         }
         let password = Self.newPassword()
         run("add-user", ["accountjid": [jid], "password": [password], "password-verify": [password]]) {
+            if let d = guestDays { VeloAdminPending.setGuest(user: jid, admin: admin, days: d) }
             shownPassword = (name, password)
             showPassword = true
         }

@@ -589,3 +589,212 @@ enum VeloPQXML {
         return pinned.contains(fp)
     }
 }
+
+// MARK: - Ospite a tempo e cancellazioni in attesa (come VeloGuest e RemoteWipe.Pending della Velo Android)
+
+/// Lato ospite: la scadenza di questo account ricevuta dall'admin (millisecondi, come la Android).
+@objc public final class VeloGuestSelf: NSObject {
+    private static func k(_ name: String, _ account: NSNumber) -> String { "veloGuest.\(name).\(account.stringValue)" }
+
+    @objc(setUntil:issued:forAccount:) public static func setUntil(_ until: Int64, issued: Int64, forAccount account: NSNumber) {
+        let d = HelperTools.defaultsDB()
+        //un comando piu' vecchio di quello gia' ricevuto non vale
+        if let prev = d.object(forKey: k("issued", account)) as? NSNumber, prev.int64Value > issued { return }
+        d.set(NSNumber(value: until), forKey: k("until", account))
+        d.set(NSNumber(value: issued), forKey: k("issued", account))
+        //tempo che restava quando e' arrivato, contato anche col telefono che va avanti (vale il primo dei due)
+        d.set(NSNumber(value: Double(max(0, until - VeloTime.nowMs())) / 1000.0), forKey: k("left", account))
+        d.set(NSNumber(value: ProcessInfo.processInfo.systemUptime), forKey: k("uptime", account))
+        DDLogWarn("VELO: guest account, end date received")
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Notification.Name("VeloGuestChanged"), object: nil) }
+    }
+
+    /// 0 = non e' un ospite.
+    @objc(untilForAccount:) public static func until(forAccount account: NSNumber) -> Int64 {
+        (HelperTools.defaultsDB().object(forKey: k("until", account)) as? NSNumber)?.int64Value ?? 0
+    }
+
+    @objc(isOverForAccount:) public static func isOver(forAccount account: NSNumber) -> Bool {
+        let until = until(forAccount: account)
+        guard until > 0 else { return false }
+        if VeloTime.nowMs() >= until { return true }
+        //se il telefono non e' stato riavviato, il tempo trascorso si conta anche senza l'orologio
+        let d = HelperTools.defaultsDB()
+        if let left = (d.object(forKey: k("left", account)) as? NSNumber)?.doubleValue,
+           let start = (d.object(forKey: k("uptime", account)) as? NSNumber)?.doubleValue {
+            let now = ProcessInfo.processInfo.systemUptime
+            if now >= start && now - start >= left { return true }
+        }
+        return false
+    }
+
+    @objc(forgetAccount:) public static func forget(_ account: NSNumber) {
+        let d = HelperTools.defaultsDB()
+        for n in ["until", "issued", "left", "uptime"] { d.removeObject(forKey: k(n, account)) }
+    }
+}
+
+public enum VeloTime {
+    public static func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+}
+
+/// Lato amministratore: comandi di cancellazione mandati e ospiti a tempo creati da questo telefono.
+@objc public final class VeloAdminPending: NSObject {
+    public static let wipeBody = "Velo: il gestore ha scollegato questo telefono."
+    public static let expiresBody = "Velo: accesso ospite a tempo."
+    public static let dayMs: Int64 = 24 * 60 * 60 * 1000
+    public static let changed = Notification.Name("VeloAdminChanged")
+
+    public struct Wipe: Codable, Equatable {
+        public let admin: Int
+        public let user: String
+        public let issued: Int64
+        public let mode: String      // "delete" o "keep"
+        public var sent: Bool
+    }
+
+    public struct Guest: Codable, Equatable {
+        public let admin: Int
+        public let user: String
+        public var until: Int64
+        public var told: Bool
+        public var wipeSent: Int64   // quando e' partita la cancellazione alla scadenza (0 = non ancora)
+    }
+
+    private static let wipesKey = "veloAdminPendingWipes"
+    private static let guestsKey = "veloAdminGuests"
+
+    private static func load<T: Decodable>(_ key: String) -> [T] {
+        guard let data = HelperTools.defaultsDB().data(forKey: key),
+              let items = try? JSONDecoder().decode([T].self, from: data) else { return [] }
+        return items
+    }
+    private static func store<T: Encodable>(_ items: [T], _ key: String) {
+        HelperTools.defaultsDB().set(try? JSONEncoder().encode(items), forKey: key)
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+
+    public static func wipes() -> [Wipe] { load(wipesKey) }
+    public static func guests() -> [Guest] { load(guestsKey) }
+
+    public static func wipe(for user: String, admin: NSNumber) -> Wipe? {
+        wipes().first { $0.admin == admin.intValue && $0.user == user.lowercased() }
+    }
+    public static func guest(for user: String, admin: NSNumber) -> Guest? {
+        guests().first { $0.admin == admin.intValue && $0.user == user.lowercased() }
+    }
+
+    /// Mette in coda la cancellazione del telefono di `user` (parte appena l'utente ha chiavi PQ).
+    public static func addWipe(user: String, admin: NSNumber, mode: String) {
+        var all = wipes().filter { !($0.admin == admin.intValue && $0.user == user.lowercased()) }
+        all.append(Wipe(admin: admin.intValue, user: user.lowercased(), issued: VeloTime.nowMs(), mode: mode, sent: false))
+        store(all, wipesKey)
+    }
+
+    public static func removeWipe(user: String, admin: NSNumber) {
+        store(wipes().filter { !($0.admin == admin.intValue && $0.user == user.lowercased()) }, wipesKey)
+    }
+
+    /// Nuovo ospite o nuova scadenza: riparte da adesso, e la si rimanda all'ospite.
+    public static func setGuest(user: String, admin: NSNumber, days: Int) {
+        var all = guests().filter { !($0.admin == admin.intValue && $0.user == user.lowercased()) }
+        all.append(Guest(admin: admin.intValue, user: user.lowercased(), until: VeloTime.nowMs() + Int64(days) * dayMs, told: false, wipeSent: 0))
+        store(all, guestsKey)
+    }
+
+    public static func forgetGuest(user: String, admin: NSNumber) {
+        store(guests().filter { !($0.admin == admin.intValue && $0.user == user.lowercased()) }, guestsKey)
+    }
+
+    /// L'utente ha confermato "telefono cancellato".
+    @objc(answeredWithIssued:from:account:) public static func answered(issued: Int64, from: String, account: xmpp) {
+        let user = from.lowercased()
+        guard let w = wipes().first(where: { $0.admin == account.accountID.intValue && $0.user == user && $0.issued == issued }) else {
+            DDLogWarn("VELO: wiped answer from \(from) without a pending command")
+            return
+        }
+        DDLogInfo("VELO: \(from) confirmed the wipe (mode \(w.mode))")
+        removeWipe(user: user, admin: account.accountID)
+        if w.mode == "delete" {
+            deleteOnServer(user: user, account: account)
+        }
+    }
+
+    /// Cancella l'account dal server; l'ospite si dimentica solo se la cancellazione riesce.
+    public static func deleteOnServer(user: String, account: xmpp) {
+        account.veloAdminRun("delete-user", fields: ["accountjids": [user]], listVar: nil) { ok, _ in
+            DDLogInfo("VELO: delete-user \(user) ok=\(ok)")
+            if ok { forgetGuest(user: user, admin: account.accountID) }
+            DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+        }
+    }
+
+    private static var busy = false
+
+    /// Da chiamare spesso mentre Velo e' viva: manda cio' che e' in coda e gestisce le scadenze degli ospiti.
+    @objc public static func pump() {
+        guard !busy else { return }
+        let accounts = (MLXMPPManager.sharedInstance().connectedXMPP as? [xmpp]) ?? []
+        func bound(_ admin: Int) -> xmpp? {
+            accounts.first { $0.accountID.intValue == admin && $0.accountState.rawValue >= xmppState.stateBound.rawValue }
+        }
+        // 1) cancellazioni non ancora partite
+        for w in wipes() where !w.sent {
+            guard let account = bound(w.admin) else { continue }
+            busy = true
+            let xml = "<wipe xmlns=\"urn:velo:remote-wipe:0\" issued=\"\(w.issued)\" mode=\"\(w.mode)\"/>"
+            account.veloSendControl(xml, body: wipeBody, to: w.user) { sent in
+                busy = false
+                guard sent else { return }
+                var all = wipes()
+                if let i = all.firstIndex(of: w) { all[i].sent = true; store(all, wipesKey) }
+                //chiude la sessione: se e' online si ricollega e riceve subito il comando
+                account.veloAdminRun("end-user-session", fields: ["accountjid": [w.user]], listVar: nil) { _, _ in }
+            }
+            return
+        }
+        // 2) ospiti
+        let now = VeloTime.nowMs()
+        for g in guests() {
+            guard let account = bound(g.admin) else { continue }
+            if now < g.until {
+                guard !g.told else { continue }
+                busy = true
+                let xml = "<expires xmlns=\"urn:velo:remote-wipe:0\" issued=\"\(now)\" until=\"\(g.until)\"/>"
+                account.veloSendControl(xml, body: expiresBody, to: g.user) { sent in
+                    busy = false
+                    guard sent else { return }
+                    var all = guests()
+                    if let i = all.firstIndex(where: { $0.admin == g.admin && $0.user == g.user }) { all[i].told = true; store(all, guestsKey) }
+                }
+                return
+            }
+            if g.wipeSent == 0 && kVeloAdminOmemo.trimmingCharacters(in: .whitespaces).isEmpty {
+                //cancellazione del telefono spenta in questa versione: via subito l'account dal server
+                busy = true
+                account.veloAdminRun("delete-user", fields: ["accountjids": [g.user]], listVar: nil) { ok, _ in
+                    busy = false
+                    if ok { forgetGuest(user: g.user, admin: account.accountID) }
+                }
+                return
+            }
+            if g.wipeSent == 0 {
+                //scaduto: cancellazione del telefono e poi dell'account (alla conferma)
+                addWipe(user: g.user, admin: account.accountID, mode: "delete")
+                var all = guests()
+                if let i = all.firstIndex(where: { $0.admin == g.admin && $0.user == g.user }) { all[i].wipeSent = now; store(all, guestsKey) }
+                continue
+            }
+            //nessuna risposta in un giorno (o l'ospite non si e' mai collegato): via l'account dal server
+            if now - g.wipeSent >= dayMs {
+                removeWipe(user: g.user, admin: account.accountID)
+                busy = true
+                account.veloAdminRun("delete-user", fields: ["accountjids": [g.user]], listVar: nil) { ok, _ in
+                    busy = false
+                    if ok { forgetGuest(user: g.user, admin: account.accountID) }
+                }
+                return
+            }
+        }
+    }
+}

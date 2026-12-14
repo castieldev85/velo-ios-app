@@ -49,7 +49,7 @@ struct LogFilesView: View {
     
     var body: some View {
         VStack(alignment: .leading) {
-            Text("This can be used to export logfiles.\n[Learn how to read them](https://github.com/monal-im/Monal/wiki/Introduction-to-Monal-Logging#view-the-log).")
+            Text("This can be used to export logfiles.")
             List {
                 Section(header: Text("Logfiles")) {
                     ForEach(sortedLogFileInfos, id: \.self) { logFileInfo in
@@ -98,7 +98,7 @@ struct UDPConfigView: View {
     
     var body: some View {
         VStack(alignment: .leading) {
-            Text("The UDP logger allows you to livestream the log to the configured IP. Please use a secure key when streaming over the internet!\n[Learn how to receive the log stream](https://github.com/monal-im/Monal/wiki/Introduction-to-Monal-Logging#stream-the-log).")
+            Text("The UDP logger allows you to livestream the log to the configured IP. Please use a secure key when streaming over the internet!")
             Form {
                 Section(header: Text("UDP Logger Configuration")) {
                     Toggle(isOn: $defaultDB.udpLoggerEnabled) {

@@ -411,7 +411,7 @@ to be detected before revealing your XEP-0198 counter or random but unique devic
                         }
                     }
                     Text("Be warned: Message will only be deleted on incoming pushes or if you open the app! This is especially true for shorter time intervals!").foregroundColor(Color(UIColor.secondaryLabel)).font(.footnote)
-                    Text("Also beware: You won't be able to load older history from your server, Monal will immediately delete it after fetching it!").foregroundColor(Color(UIColor.secondaryLabel)).font(.footnote)
+                    Text("Also beware: You won't be able to load older history from your server, Velo will immediately delete it after fetching it!").foregroundColor(Color(UIColor.secondaryLabel)).font(.footnote)
                 }
             }
         }
@@ -484,12 +484,9 @@ struct PrivacySettingsSubview: View {
             Section(header: Text("Misc")) {
                 SettingsToggle(isOn: $generalSettingsDefaultsDB.allowVersionIQ) {
                     Text("Publish version")
-                    Text("Allow contacts in your contact list to query your Monal and iOS versions.")
+                    Text("Allow contacts in your contact list to query your Velo and iOS versions.")
                 }
-                SettingsToggle(isOn: $generalSettingsDefaultsDB.webrtcUseFallbackTurn) {
-                    Text("Calls: Allow TURN fallback to Monal-Servers")
-                    Text("This will make calls possible even if your XMPP server does not provide a TURN server, but leaks your IP to Monal's servers if your XMPP server does not provide a TURN server.")
-                }
+                //VELO: niente interruttore del ripiego TURN sui server di Monal (spento in MLVoIPProcessor.m)
             }
         }
     }
@@ -640,7 +637,7 @@ struct MiscellaneousSettings: View {
             Section(header: Text("Background activity")) {
                 SettingsToggle(isOn: $generalSettingsDefaultsDB.reducedBackgroundActivity) {
                     Text("Reduce background activity")
-                    Text("While turning this on might look better in the Battery Stats, it might in fact increase the battery consumption. Closely monitor how long your battery lasts when changing this setting and make sure to read [this explanation](https://github.com/monal-im/Monal/wiki/Battery-consumption).")
+                    Text("While turning this on might look better in the Battery Stats, it might in fact increase the battery consumption. Closely monitor how long your battery lasts when changing this setting.")
                 }
                 
                 SettingsToggle(isOn: Binding<Bool>(
